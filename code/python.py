@@ -54,7 +54,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.3.13"
+__version__ = "1.3.14"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
