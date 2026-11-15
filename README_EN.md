@@ -19,9 +19,9 @@
 
 ## 📖 Description
 
-**Max Music Stats** plugin for **exteraGram** and **AyuGram** clients.
+**MAX Music Stats** plugin for **exteraGram** and **AyuGram** clients.
 
-Advanced music listening statistics and player integration for exteraGram and AyuGram.
+Listening music statistics from various services integrated in profile.
 
 ---
 
