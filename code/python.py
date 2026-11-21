@@ -55,7 +55,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.3.15"
+__version__ = "1.3.17"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
@@ -108,7 +108,7 @@ class L:
         },
         "spotify_sync_history_btn": {
             "ru": "Синхронизировать",
-            "en": "Sync History",
+            "en": "Sync",
         },
         "spotify_switch_account": {
             "ru": "Сменить",
@@ -232,8 +232,8 @@ class L:
             "en": "Yandex Music disconnected",
         },
         "ym_sync_history_btn": {
-            "ru": "Синхронизировать историю",
-            "en": "Sync history",
+            "ru": "Синхронизировать",
+            "en": "Sync",
         },
         "ytm_title": {
             "ru": "YouTube Music",
@@ -268,8 +268,8 @@ class L:
             "en": "YouTube Music logged out",
         },
         "ytm_sync_history_btn": {
-            "ru": "Синхронизировать историю (все)",
-            "en": "Sync history (all)",
+            "ru": "Синхронизировать",
+            "en": "Sync",
         },
         "ytm_login_title": {
             "ru": "Авторизация YouTube Music",
@@ -3902,8 +3902,11 @@ class MusicStats(BasePlugin):
                     except Exception:
                         pass
                     return
+                sp_inst = str(plugin.get_setting("spotify_install_date", "") or "").strip()
                 all_new_tracks = []
                 for t in tracks:
+                    if sp_inst and str(t.get("date") or "") < sp_inst:
+                        continue
                     tid = f"sp_{t['id']}_{t['date']}"
                     if tid not in plugin._ym_synced_ids:
                         all_new_tracks.append({
@@ -3989,6 +3992,126 @@ class MusicStats(BasePlugin):
                 self.log(f"Fetch old history error: {e}\n{traceback.format_exc()}")
 
         threading.Thread(target=_bg_fetch, daemon=True).start()
+
+    def _prompt_sync_scope(self, act, service_key: str, on_done=None):
+        plugin = self
+        act = self._resolve_activity(act)
+        if not act:
+            return
+
+        name_map = {
+            "ym": "Яндекс Музыка",
+            "ytm": "YouTube Music",
+            "spotify": "Spotify",
+        }
+        s_name = name_map.get(service_key, "сервиса")
+
+        def _sync_all():
+            if service_key == "ym":
+                plugin.set_setting("ym_install_date", "")
+                plugin._confirm_and_sync_ym(act)
+            elif service_key == "ytm":
+                plugin.set_setting("ytm_install_date", "")
+                plugin._start_full_ytm_sync(act)
+            elif service_key == "spotify":
+                plugin.set_setting("spotify_install_date", "")
+                plugin._sync_spotify_history(act)
+            if callable(on_done):
+                try:
+                    on_done()
+                except Exception:
+                    pass
+
+        def _sync_from_now():
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            if service_key == "ym":
+                plugin.set_setting("ym_install_date", today_str)
+                token = str(plugin.get_setting("yandex_token", "") or "").strip()
+                def _bg_ym():
+                    try:
+                        if not plugin._ym_synced_ids:
+                            plugin._ym_synced_ids = plugin._load_synced_ids()
+                        tabs = plugin._fetch_all_history(token)
+                        for tab in (tabs or []):
+                            for t in plugin._extract_tab_tracks(tab, token):
+                                pid = t.get("play_id")
+                                if pid:
+                                    plugin._ym_synced_ids.add(pid)
+                        plugin._save_synced_ids()
+                        plugin._record_sync_time("sync_ym_last_time")
+                        try:
+                            plugin.dex.call("pyOnStatsDataChanged")
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        plugin.log(f"YM sync from now init error: {e}")
+                threading.Thread(target=_bg_ym, daemon=True).start()
+                run_on_ui_thread(lambda: BulletinHelper.show_success("Яндекс Музыка: синхронизация с текущего момента"))
+
+            elif service_key == "ytm":
+                plugin.set_setting("ytm_install_date", today_str)
+                cookie_str = str(plugin.get_setting("ytm_cookie", "") or "").strip()
+                def _bg_ytm():
+                    try:
+                        if not plugin._ym_synced_ids:
+                            plugin._ym_synced_ids = plugin._load_synced_ids()
+                        tracks, _ = plugin._fetch_ytm_all_history(cookie_str, max_continuations=1)
+                        for t in (tracks or []):
+                            pid = t.get("play_id")
+                            if pid:
+                                plugin._ym_synced_ids.add(pid)
+                        plugin._save_synced_ids()
+                        plugin._record_sync_time("sync_ytm_last_time")
+                        try:
+                            plugin.dex.call("pyOnStatsDataChanged")
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        plugin.log(f"YTM sync from now init error: {e}")
+                threading.Thread(target=_bg_ytm, daemon=True).start()
+                run_on_ui_thread(lambda: BulletinHelper.show_success("YouTube Music: синхронизация с текущего момента"))
+
+            elif service_key == "spotify":
+                plugin.set_setting("spotify_install_date", today_str)
+                token = str(plugin.get_setting("spotify_token", "") or "").strip()
+                def _bg_sp():
+                    try:
+                        if not plugin._ym_synced_ids:
+                            plugin._ym_synced_ids = plugin._load_synced_ids()
+                        tracks, _ = plugin._fetch_spotify_history(token, days=7)
+                        for t in (tracks or []):
+                            tid = f"sp_{t['id']}_{t['date']}"
+                            plugin._ym_synced_ids.add(tid)
+                        plugin._save_synced_ids()
+                        plugin._record_sync_time("sync_spotify_last_time")
+                        try:
+                            plugin.dex.call("pyOnStatsDataChanged")
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        plugin.log(f"Spotify sync from now init error: {e}")
+                    threading.Thread(target=_bg_sp, daemon=True).start()
+                threading.Thread(target=_bg_sp, daemon=True).start()
+                run_on_ui_thread(lambda: BulletinHelper.show_success("Spotify: синхронизация с текущего момента"))
+
+            if callable(on_done):
+                try:
+                    on_done()
+                except Exception:
+                    pass
+
+        b = AlertDialogBuilder(act)
+        b.set_title(f"Синхронизация {s_name}")
+        msg = (
+            "Какие треки синхронизировать?\n\n"
+            "1. Всю доступную историю — плагин загрузит всю историю прослушиваний, которую отдает сервис.\n\n"
+            "2. С текущего момента — плагин будет учитывать только треки, прослушанные после подключения."
+        )
+        b.set_message(msg)
+        b.set_positive_button("Вся история", lambda d, *a: (d.dismiss(), _sync_all()))
+        b.set_neutral_button("С текущего момента", lambda d, *a: (d.dismiss(), _sync_from_now()))
+        b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
+        b.show()
 
     def _open_external_platforms_dialog(self, view=None):
         plugin = self
@@ -4091,18 +4214,11 @@ class MusicStats(BasePlugin):
                     btn.setOnClickListener(OnClickListener(lambda v: on_click_fn()))
                     return btn
 
-                def _show_disconnect_dialog(service_name, on_disable, on_clear):
+                def _confirm_delete(service_name, on_delete):
                     b = AlertDialogBuilder(act)
-                    b.set_title("Отключение")
-                    b.set_message("Что вы хотите сделать?")
-                    b.set_positive_button(
-                        "Выключить",
-                        lambda d, *a: (d.dismiss(), on_disable())
-                    )
-                    b.set_neutral_button(
-                        "Выключить и очистить",
-                        lambda d, *a: (d.dismiss(), on_clear())
-                    )
+                    b.set_title("Удаление")
+                    b.set_message(f"Удалить подключение к {service_name}?")
+                    b.set_positive_button("Удалить", lambda d, *a: (d.dismiss(), on_delete()))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4158,8 +4274,8 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Изменить авторизацию")
                     b.set_message("Выберите способ входа в Яндекс:")
-                    b.set_positive_button("Войти", lambda d, *a: (d.dismiss(), plugin._open_ym_auth(view=act, on_success=lambda: _ui())))
-                    b.set_neutral_button("Ввести токен", lambda d, *a: (d.dismiss(), plugin._open_ym_token_input_dialog(act, on_done=lambda: _ui())))
+                    b.set_positive_button("Войти", lambda d, *a: (d.dismiss(), plugin._open_ym_auth(view=act, on_success=lambda: (plugin._prompt_sync_scope(act, "ym", on_done=lambda: _ui()), _ui()))))
+                    b.set_neutral_button("Ввести токен", lambda d, *a: (d.dismiss(), plugin._open_ym_token_input_dialog(act, on_done=lambda: (plugin._prompt_sync_scope(act, "ym", on_done=lambda: _ui()), _ui()))))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4176,8 +4292,8 @@ class MusicStats(BasePlugin):
 
                 def _on_ym_enable():
                     plugin.set_setting("yandex_enabled", True)
-                    BulletinHelper.show_success("Синхронизация Яндекс Музыки включена")
                     _ui()
+                    plugin._prompt_sync_scope(act, "ym", on_done=lambda: _ui())
 
                 if ym_has_token and ym_enabled:
                     b_sync = _make_button(L.g("ym_sync_history_btn"), _on_ym_sync, is_accent=True)
@@ -4190,7 +4306,7 @@ class MusicStats(BasePlugin):
                     p_edit.rightMargin = dp(8)
                     ym_btn_row.addView(b_edit, p_edit)
 
-                    b_disc = _make_button("Отключить", lambda: _show_disconnect_dialog("Яндекс", _on_ym_disable, _on_ym_clear))
+                    b_disc = _make_button("Отключить", _on_ym_disable)
                     p_disc = LinearLayout.LayoutParams(0, -2, 0.9)
                     ym_btn_row.addView(b_disc, p_disc)
                 elif ym_has_token and not ym_enabled:
@@ -4199,16 +4315,16 @@ class MusicStats(BasePlugin):
                     p_enable.rightMargin = dp(8)
                     ym_btn_row.addView(b_enable, p_enable)
 
-                    b_clear = _make_button("Очистить", _on_ym_clear)
+                    b_clear = _make_button("Удалить", lambda: _confirm_delete("Яндекс Музыке", _on_ym_clear))
                     p_clear = LinearLayout.LayoutParams(0, -2, 1.0)
                     ym_btn_row.addView(b_clear, p_clear)
                 else:
-                    b_ya_login = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ym_auth(view=act, on_success=lambda: _ui())), is_accent=True)
+                    b_ya_login = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ym_auth(view=act, on_success=lambda: (plugin._prompt_sync_scope(act, "ym", on_done=lambda: _ui()), _ui()))), is_accent=True)
                     p_ya = LinearLayout.LayoutParams(0, -2, 1.2)
                     p_ya.rightMargin = dp(8)
                     ym_btn_row.addView(b_ya_login, p_ya)
 
-                    b_token_in = _make_button("Ввести токен", lambda: plugin._open_ym_token_input_dialog(act, on_done=lambda: _ui()))
+                    b_token_in = _make_button("Ввести токен", lambda: plugin._open_ym_token_input_dialog(act, on_done=lambda: (plugin._prompt_sync_scope(act, "ym", on_done=lambda: _ui()), _ui())))
                     p_token = LinearLayout.LayoutParams(0, -2, 1.0)
                     ym_btn_row.addView(b_token_in, p_token)
 
@@ -4272,7 +4388,7 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Сменить аккаунт?")
                     b.set_message("Данные текущей сессии будут стерты из плагина.")
-                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_ytm_session(), plugin._open_ytm_auth(view=act, on_success=lambda: _ui())))
+                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_ytm_session(), plugin._open_ytm_auth(view=act, on_success=lambda: (plugin._prompt_sync_scope(act, "ytm", on_done=lambda: _ui()), _ui()))))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4289,8 +4405,8 @@ class MusicStats(BasePlugin):
 
                 def _on_ytm_enable():
                     plugin.set_setting("ytm_enabled", True)
-                    BulletinHelper.show_success("Синхронизация YouTube Music включена")
                     _ui()
+                    plugin._prompt_sync_scope(act, "ytm", on_done=lambda: _ui())
 
                 if ytm_has_session and ytm_enabled:
                     b_ysync = _make_button(L.g("ytm_sync_history_btn"), _on_ytm_sync, is_accent=True)
@@ -4303,7 +4419,7 @@ class MusicStats(BasePlugin):
                     p_yswitch.rightMargin = dp(8)
                     ytm_btn_row.addView(b_yswitch, p_yswitch)
 
-                    b_ydisc = _make_button("Отключить", lambda: _show_disconnect_dialog("YouTube Music", _on_ytm_disable, _on_ytm_clear))
+                    b_ydisc = _make_button("Отключить", _on_ytm_disable)
                     p_ydisc = LinearLayout.LayoutParams(0, -2, 0.9)
                     ytm_btn_row.addView(b_ydisc, p_ydisc)
                 elif ytm_has_session and not ytm_enabled:
@@ -4312,11 +4428,11 @@ class MusicStats(BasePlugin):
                     p_yenable.rightMargin = dp(8)
                     ytm_btn_row.addView(b_yenable, p_yenable)
 
-                    b_yclear = _make_button("Очистить", _on_ytm_clear)
+                    b_yclear = _make_button("Удалить", lambda: _confirm_delete("YouTube Music", _on_ytm_clear))
                     p_yclear = LinearLayout.LayoutParams(0, -2, 1.0)
                     ytm_btn_row.addView(b_yclear, p_yclear)
                 else:
-                    b_ylogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ytm_auth(view=act, on_success=lambda: _ui())), is_accent=True)
+                    b_ylogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ytm_auth(view=act, on_success=lambda: (plugin._prompt_sync_scope(act, "ytm", on_done=lambda: _ui()), _ui()))), is_accent=True)
                     p_ylogin = LinearLayout.LayoutParams(-1, -2)
                     ytm_btn_row.addView(b_ylogin, p_ylogin)
 
@@ -4380,7 +4496,7 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Сменить аккаунт?")
                     b.set_message("Данные текущей сессии будут стерты из плагина.")
-                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_spotify_session(), plugin._open_spotify_auth(view=act, switch_account=True, on_success=lambda: _ui())))
+                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_spotify_session(), plugin._open_spotify_auth(view=act, switch_account=True, on_success=lambda: (plugin._prompt_sync_scope(act, "spotify", on_done=lambda: _ui()), _ui()))))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4397,8 +4513,8 @@ class MusicStats(BasePlugin):
 
                 def _on_sp_enable():
                     plugin.set_setting("spotify_enabled", True)
-                    BulletinHelper.show_success("Синхронизация Spotify включена")
                     _ui()
+                    plugin._prompt_sync_scope(act, "spotify", on_done=lambda: _ui())
 
                 if sp_has_session and sp_enabled:
                     b_spsync = _make_button(L.g("spotify_sync_history_btn"), _on_sp_sync, is_accent=True)
@@ -4411,7 +4527,7 @@ class MusicStats(BasePlugin):
                     p_spswitch.rightMargin = dp(8)
                     sp_btn_row.addView(b_spswitch, p_spswitch)
 
-                    b_spdisc = _make_button("Отключить", lambda: _show_disconnect_dialog("Spotify", _on_sp_disable, _on_sp_clear))
+                    b_spdisc = _make_button("Отключить", _on_sp_disable)
                     p_spdisc = LinearLayout.LayoutParams(0, -2, 0.9)
                     sp_btn_row.addView(b_spdisc, p_spdisc)
                 elif sp_has_session and not sp_enabled:
@@ -4420,16 +4536,16 @@ class MusicStats(BasePlugin):
                     p_spenable.rightMargin = dp(8)
                     sp_btn_row.addView(b_spenable, p_spenable)
 
-                    b_spclear = _make_button("Очистить", _on_sp_clear)
+                    b_spclear = _make_button("Удалить", lambda: _confirm_delete("Spotify", _on_sp_clear))
                     p_spclear = LinearLayout.LayoutParams(0, -2, 1.0)
                     sp_btn_row.addView(b_spclear, p_spclear)
                 else:
-                    b_splogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_spotify_auth(view=act, on_success=lambda: _ui())), is_accent=True)
+                    b_splogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_spotify_auth(view=act, on_success=lambda: (plugin._prompt_sync_scope(act, "spotify", on_done=lambda: _ui()), _ui()))), is_accent=True)
                     p_splogin = LinearLayout.LayoutParams(0, -2, 1.2)
                     p_splogin.rightMargin = dp(8)
                     sp_btn_row.addView(b_splogin, p_splogin)
 
-                    b_sptoken = _make_button("Ввести токен", lambda: plugin._open_spotify_token_input_dialog(act, on_done=lambda: _ui()))
+                    b_sptoken = _make_button("Ввести токен", lambda: plugin._open_spotify_token_input_dialog(act, on_done=lambda: (plugin._prompt_sync_scope(act, "spotify", on_done=lambda: _ui()), _ui())))
                     p_sptoken = LinearLayout.LayoutParams(0, -2, 1.0)
                     sp_btn_row.addView(b_sptoken, p_sptoken)
 
@@ -5282,8 +5398,11 @@ class MusicStats(BasePlugin):
                         except Exception:
                             pass
                         return
+                    ytm_inst = str(plugin.get_setting("ytm_install_date", "") or "").strip()
                     new_tracks = []
                     for t in tracks:
+                        if ytm_inst and str(t.get("date") or "") < ytm_inst:
+                            continue
                         pid = t.get("play_id")
                         if pid and pid in plugin._ym_synced_ids:
                             continue
