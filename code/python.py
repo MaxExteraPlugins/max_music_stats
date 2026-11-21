@@ -13,6 +13,7 @@ import threading
 from java import jclass, dynamic_proxy
 from android.os import Bundle
 from org.telegram.messenger import ApplicationLoader, LocaleController, UserConfig, FileLoader, AndroidUtilities
+from org.telegram.ui.ActionBar import Theme
 
 from base_plugin import BasePlugin, MethodHook
 from client_utils import get_last_fragment, send_document
@@ -54,7 +55,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.3.14"
+__version__ = "1.3.15"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
@@ -1393,6 +1394,15 @@ class MusicStats(BasePlugin):
             self.dex.call("pyRegisterSyncAllCallback", SyncAllProxy())
         except Exception as e:
             self.log(f"Register sync all callback error: {e}")
+        try:
+            Runnable = jclass("java.lang.Runnable")
+            plugin = self
+            class OpenPlatformsProxy(dynamic_proxy(Runnable)):
+                def run(self):
+                    plugin._open_external_platforms_dialog()
+            self.dex.call("pyRegisterOpenExternalPlatformsCallback", OpenPlatformsProxy())
+        except Exception as e:
+            self.log(f"Register open platforms callback error: {e}")
         self._schedule_startup_ym_sync()
         self._schedule_startup_ytm_sync()
         self._schedule_startup_spotify_sync()
@@ -2022,32 +2032,53 @@ class MusicStats(BasePlugin):
         except Exception as e:
             self.log(f"show in settings change error: {e}")
 
-    def _confirm_reset_stats(self, view=None, *args, **kwargs):
-        self.log(f"music_stats: _confirm_reset_stats called with view={view}")
+    def _resolve_activity(self, view=None):
         act = None
         if view is not None:
             try:
-                ctx = view.getContext()
-                if ctx:
-                    act = ctx
-            except Exception:
-                pass
+                from android.app import Activity
+                from android.content import ContextWrapper
+                cur = view
+                if hasattr(cur, "getContext"):
+                    cur = cur.getContext()
+                while cur is not None:
+                    if isinstance(cur, Activity):
+                        act = cur
+                        break
+                    if isinstance(cur, ContextWrapper):
+                        cur = cur.getBaseContext()
+                    else:
+                        break
+                if not act and view is not None:
+                    if hasattr(view, "getContext"):
+                        act = view.getContext()
+                    else:
+                        act = view
+            except Exception as e:
+                self.log(f"_resolve_activity from view error: {e}")
 
         if not act:
             try:
+                from client_utils import get_last_fragment
                 frag = get_last_fragment()
                 if frag:
                     act = frag.getParentActivity()
-            except Exception:
-                pass
+            except Exception as e:
+                self.log(f"_resolve_activity from frag error: {e}")
 
         if not act:
             try:
                 from org.telegram.ui import LaunchActivity
-                act = LaunchActivity.instance
-            except Exception:
-                pass
+                if LaunchActivity.instance is not None:
+                    act = LaunchActivity.instance
+            except Exception as e:
+                self.log(f"_resolve_activity from LaunchActivity error: {e}")
 
+        return act
+
+    def _confirm_reset_stats(self, view=None, *args, **kwargs):
+        self.log(f"music_stats: _confirm_reset_stats called with view={view}")
+        act = self._resolve_activity(view)
         if not act:
             self.log("Cannot show dialog: activity is null")
             return
@@ -2159,6 +2190,18 @@ class MusicStats(BasePlugin):
             headers["Authorization"] = clean
         return headers
 
+    def _is_network_error(self, e: Exception) -> bool:
+        if not e:
+            return False
+        msg = (str(e) + " " + getattr(e, "__class__", type(e)).__name__).lower()
+        keywords = (
+            "unknownhost", "no address associated", "unable to resolve host",
+            "gaierror", "eai_nodata", "timed out", "timeout",
+            "network is unreachable", "connection refused", "connect failed",
+            "failed to connect", "route to host", "broken pipe"
+        )
+        return any(kw in msg for kw in keywords)
+
     def _fetch_bytes(self, url: str, headers: Optional[dict] = None, data: Optional[bytes] = None, timeout: int = 15) -> bytes:
         try:
             req = urllib.request.Request(url, data=data, headers=headers or {})
@@ -2199,7 +2242,10 @@ class MusicStats(BasePlugin):
                 conn.disconnect()
                 return baos.getvalue()
             except Exception as e_java:
-                self.log(f"_fetch_bytes failed for {url[:60]}: urllib={e_urllib}, java={e_java}")
+                if self._is_network_error(e_urllib) or self._is_network_error(e_java):
+                    self.log(f"_fetch_bytes network error for {url[:60]}: host unreachable / offline")
+                else:
+                    self.log(f"_fetch_bytes failed for {url[:60]}: urllib={e_urllib}, java={e_java}")
                 raise e_urllib
 
     def _verify_token(self, token: str):
@@ -2448,6 +2494,8 @@ class MusicStats(BasePlugin):
                                     if pid:
                                         plugin._ym_synced_ids.add(pid)
                                     new_tracks.append({
+                                        "id": pid,
+                                        "play_id": pid,
                                         "date": t["date"],
                                         "title": t["title"],
                                         "artist": t["artist"],
@@ -2478,12 +2526,20 @@ class MusicStats(BasePlugin):
         if not token:
             return
 
+        plugin = self
         def _bg():
-            time.sleep(2.5)
-            try:
-                self._run_startup_ym_sync(token)
-            except Exception as e:
-                self.log(f"YM startup sync failed: {e}\n{traceback.format_exc()}")
+            for delay in (3.5, 12.0):
+                time.sleep(delay)
+                try:
+                    plugin._run_startup_ym_sync(token)
+                    break
+                except Exception as e:
+                    if plugin._is_network_error(e):
+                        plugin.log(f"YM startup sync: offline / DNS not ready ({e}), retrying...")
+                        continue
+                    else:
+                        plugin.log(f"YM startup sync error: {e}")
+                        break
 
         threading.Thread(target=_bg, daemon=True).start()
 
@@ -3020,12 +3076,11 @@ class MusicStats(BasePlugin):
 
     def _open_spotify_token_input_dialog(self, act=None, on_done=None):
         plugin = self
-        if not act:
-            frag = get_last_fragment()
-            act = frag.getParentActivity() if frag else None
+        act = self._resolve_activity(act)
         if not act:
             return
 
+        from org.telegram.ui.ActionBar import Theme
         from android.widget import LinearLayout, EditText, TextView
         from org.telegram.messenger import AndroidUtilities
 
@@ -3094,20 +3149,20 @@ class MusicStats(BasePlugin):
 
     def _open_ym_auth(self, view=None, on_success=None, *args, **kwargs):
         plugin = self
+        act_hint = self._resolve_activity(view)
 
         def _ui():
             try:
+                from org.telegram.ui.ActionBar import Theme
                 from android.webkit import CookieManager, WebView, WebViewClient
                 from android.widget import LinearLayout, EditText
                 from android.view import View, WindowManager
                 from android.content import DialogInterface
                 from org.telegram.messenger import AndroidUtilities
 
-                frag = get_last_fragment()
-                if not frag:
-                    return
-                act = frag.getParentActivity()
+                act = plugin._resolve_activity(act_hint or view)
                 if not act:
+                    plugin.log("YM auth: could not resolve activity")
                     return
 
                 try:
@@ -3260,6 +3315,7 @@ class MusicStats(BasePlugin):
                 builder.set_negative_button(L.g("close"), _on_close_clicked)
                 dlg = builder.create()
                 dlg_ref[0] = dlg
+                plugin._active_platforms_dialog = dlg
                 dlg.show()
 
                 real_dialog = None
@@ -3347,19 +3403,19 @@ class MusicStats(BasePlugin):
 
     def _open_spotify_auth(self, view=None, switch_account: bool = False, on_success=None, *args, **kwargs):
         plugin = self
+        act_hint = self._resolve_activity(view)
 
         def _ui():
             try:
+                from org.telegram.ui.ActionBar import Theme
                 from android.webkit import CookieManager, WebView, WebViewClient
                 from android.widget import LinearLayout, EditText
                 from android.view import View, WindowManager
                 from android.content import DialogInterface
 
-                frag = get_last_fragment()
-                if not frag:
-                    return
-                act = frag.getParentActivity()
+                act = plugin._resolve_activity(act_hint or view)
                 if not act:
+                    plugin.log("Spotify auth: could not resolve activity")
                     return
 
                 is_closed = [False]
@@ -3563,6 +3619,7 @@ class MusicStats(BasePlugin):
 
                 dlg = builder.create()
                 dlg_ref[0] = dlg
+                plugin._active_platforms_dialog = dlg
                 dlg.show()
 
                 real_dialog = None
@@ -3935,15 +3992,21 @@ class MusicStats(BasePlugin):
 
     def _open_external_platforms_dialog(self, view=None):
         plugin = self
+        act_hint = self._resolve_activity(view)
 
         def _ui():
             try:
                 plugin._update_service_sync_prefs()
-                frag = get_last_fragment()
-                act = frag.getParentActivity() if frag else None
+                act = plugin._resolve_activity(act_hint or view)
                 if not act:
+                    plugin.log("MusicStats: failed to resolve activity for external platforms dialog")
+                    try:
+                        BulletinHelper.show_error("Не удалось открыть: экран не найден")
+                    except Exception:
+                        pass
                     return
 
+                from org.telegram.ui.ActionBar import Theme
                 from android.widget import LinearLayout, ScrollView, TextView
                 from android.view import View, Gravity
                 from android.graphics import Typeface
@@ -3975,6 +4038,13 @@ class MusicStats(BasePlugin):
                 status_warn = to_signed(0xFFF59E0B)
                 status_none = Theme.getColor(Theme.key_dialogTextGray)
 
+                if hasattr(plugin, "_active_platforms_dialog") and plugin._active_platforms_dialog:
+                    try:
+                        plugin._active_platforms_dialog.dismiss()
+                    except Exception:
+                        pass
+                    plugin._active_platforms_dialog = None
+
                 scroll = ScrollView(act)
                 root = LinearLayout(act)
                 root.setOrientation(LinearLayout.VERTICAL)
@@ -3994,6 +4064,12 @@ class MusicStats(BasePlugin):
                             dlg_ref[0].dismiss()
                         except Exception:
                             pass
+                    if hasattr(plugin, "_active_platforms_dialog") and plugin._active_platforms_dialog:
+                        try:
+                            plugin._active_platforms_dialog.dismiss()
+                        except Exception:
+                            pass
+                    plugin._active_platforms_dialog = None
 
                 def _make_button(text, on_click_fn, is_accent=False):
                     btn = TextView(act)
@@ -4082,7 +4158,7 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Изменить авторизацию")
                     b.set_message("Выберите способ входа в Яндекс:")
-                    b.set_positive_button("Войти", lambda d, *a: (d.dismiss(), plugin._open_ym_auth(on_success=lambda: _ui())))
+                    b.set_positive_button("Войти", lambda d, *a: (d.dismiss(), plugin._open_ym_auth(view=act, on_success=lambda: _ui())))
                     b.set_neutral_button("Ввести токен", lambda d, *a: (d.dismiss(), plugin._open_ym_token_input_dialog(act, on_done=lambda: _ui())))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
@@ -4127,7 +4203,7 @@ class MusicStats(BasePlugin):
                     p_clear = LinearLayout.LayoutParams(0, -2, 1.0)
                     ym_btn_row.addView(b_clear, p_clear)
                 else:
-                    b_ya_login = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ym_auth(on_success=lambda: _ui())), is_accent=True)
+                    b_ya_login = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ym_auth(view=act, on_success=lambda: _ui())), is_accent=True)
                     p_ya = LinearLayout.LayoutParams(0, -2, 1.2)
                     p_ya.rightMargin = dp(8)
                     ym_btn_row.addView(b_ya_login, p_ya)
@@ -4196,7 +4272,7 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Сменить аккаунт?")
                     b.set_message("Данные текущей сессии будут стерты из плагина.")
-                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_ytm_session(), plugin._open_ytm_auth(on_success=lambda: _ui())))
+                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_ytm_session(), plugin._open_ytm_auth(view=act, on_success=lambda: _ui())))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4240,7 +4316,7 @@ class MusicStats(BasePlugin):
                     p_yclear = LinearLayout.LayoutParams(0, -2, 1.0)
                     ytm_btn_row.addView(b_yclear, p_yclear)
                 else:
-                    b_ylogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ytm_auth(on_success=lambda: _ui())), is_accent=True)
+                    b_ylogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_ytm_auth(view=act, on_success=lambda: _ui())), is_accent=True)
                     p_ylogin = LinearLayout.LayoutParams(-1, -2)
                     ytm_btn_row.addView(b_ylogin, p_ylogin)
 
@@ -4304,7 +4380,7 @@ class MusicStats(BasePlugin):
                     b = AlertDialogBuilder(act)
                     b.set_title("Сменить аккаунт?")
                     b.set_message("Данные текущей сессии будут стерты из плагина.")
-                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_spotify_session(), plugin._open_spotify_auth(switch_account=True, on_success=lambda: _ui())))
+                    b.set_positive_button("Сменить", lambda d, *a: (d.dismiss(), _dismiss_all(), plugin._clear_spotify_session(), plugin._open_spotify_auth(view=act, switch_account=True, on_success=lambda: _ui())))
                     b.set_negative_button("Отмена", lambda d, *a: d.dismiss())
                     b.show()
 
@@ -4348,7 +4424,7 @@ class MusicStats(BasePlugin):
                     p_spclear = LinearLayout.LayoutParams(0, -2, 1.0)
                     sp_btn_row.addView(b_spclear, p_spclear)
                 else:
-                    b_splogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_spotify_auth(on_success=lambda: _ui())), is_accent=True)
+                    b_splogin = _make_button("Войти", lambda: (_dismiss_all(), plugin._open_spotify_auth(view=act, on_success=lambda: _ui())), is_accent=True)
                     p_splogin = LinearLayout.LayoutParams(0, -2, 1.2)
                     p_splogin.rightMargin = dp(8)
                     sp_btn_row.addView(b_splogin, p_splogin)
@@ -4364,6 +4440,7 @@ class MusicStats(BasePlugin):
                 builder.set_positive_button(L.g("close"), lambda d, *a: d.dismiss())
                 dlg = builder.create()
                 dlg_ref[0] = dlg
+                plugin._active_platforms_dialog = dlg
                 dlg.show()
 
             except Exception as e:
@@ -4374,7 +4451,11 @@ class MusicStats(BasePlugin):
 
     def _open_ym_token_input_dialog(self, act, on_done=None):
         plugin = self
+        act = self._resolve_activity(act)
+        if not act:
+            return
         try:
+            from org.telegram.ui.ActionBar import Theme
             from android.widget import LinearLayout, EditText
             from org.telegram.messenger import AndroidUtilities
             builder = AlertDialogBuilder(act)
@@ -4407,7 +4488,7 @@ class MusicStats(BasePlugin):
         except Exception as e:
             plugin.log(f"token input dialog error: {e}")
 
-    def _parse_ytm_date(self, shelf_title: str, last_date: datetime.date) -> datetime.date:
+    def _parse_ytm_date(self, shelf_title: str, last_date: Optional[datetime.date] = None) -> Optional[datetime.date]:
         if not shelf_title:
             return last_date
         st = shelf_title.strip().lower()
@@ -4416,6 +4497,8 @@ class MusicStats(BasePlugin):
             return now_d
         if "вчера" in st or "yesterday" in st:
             return now_d - timedelta(days=1)
+        if "позавчера" in st:
+            return now_d - timedelta(days=2)
 
         ru_days = {"понедельник": 0, "вторник": 1, "среда": 2, "четверг": 3, "пятница": 4, "суббота": 5, "воскресенье": 6}
         en_days = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
@@ -4445,6 +4528,20 @@ class MusicStats(BasePlugin):
                 except Exception:
                     pass
 
+        m_num = re.search(r'(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?', st)
+        if m_num:
+            try:
+                d_n = int(m_num.group(1))
+                m_n = int(m_num.group(2))
+                y_n = int(m_num.group(3)) if m_num.group(3) else now_d.year
+                if y_n < 100:
+                    y_n += 2000
+                return datetime(y_n, m_n, d_n).date()
+            except Exception:
+                pass
+
+        if "на этой неделе" in st or "this week" in st:
+            return now_d - timedelta(days=max(2, (now_d.weekday() or 2)))
         if "на прошлой неделе" in st or "last week" in st:
             return now_d - timedelta(days=7)
         if "в этом месяце" in st or "this month" in st:
@@ -4452,11 +4549,12 @@ class MusicStats(BasePlugin):
         if "в прошлом месяце" in st or "last month" in st:
             return now_d - timedelta(days=35)
         if "ранее" in st or "earlier" in st or "старше" in st or "older" in st:
-            return last_date - timedelta(days=7)
+            base = last_date or (now_d - timedelta(days=7))
+            return base - timedelta(days=7)
 
         return last_date
 
-    def _fetch_ytm_all_history(self, cookie_str: str, progress_cb=None) -> Tuple[List[Dict[str, Any]], str]:
+    def _fetch_ytm_all_history(self, cookie_str: str, progress_cb=None, max_continuations: int = 60) -> Tuple[List[Dict[str, Any]], str]:
         self.log("Fetching full YTM history...")
         try:
             from android.webkit import CookieManager
@@ -4520,43 +4618,62 @@ class MusicStats(BasePlugin):
         ) or {}
         contents = sec_list_renderer.get("contents", []) or []
 
-        flat_sections = []
+        def _extract_title_from_node(node):
+            if not isinstance(node, dict):
+                return ""
+            title_obj = node.get("title")
+            if title_obj:
+                if isinstance(title_obj, str):
+                    return title_obj.strip()
+                if isinstance(title_obj, dict):
+                    if "simpleText" in title_obj:
+                        return str(title_obj["simpleText"]).strip()
+                    runs = title_obj.get("runs", []) or []
+                    t = "".join(r.get("text", "") for r in runs if isinstance(r, dict)).strip()
+                    if t:
+                        return t
+            header = node.get("header")
+            if isinstance(header, dict):
+                for hk in ("itemSectionHeaderRenderer", "musicHeaderRenderer", "sectionHeaderRenderer", "shelfHeaderRenderer"):
+                    h = header.get(hk)
+                    if isinstance(h, dict):
+                        t = _extract_title_from_node(h)
+                        if t:
+                            return t
+            return ""
+
+        auth_error_notice = None
+        target_shelves = []
         for sec in contents:
             if not isinstance(sec, dict):
                 continue
-            if "itemSectionRenderer" in sec:
-                isr_contents = sec["itemSectionRenderer"].get("contents", []) or []
-                for sub in isr_contents:
-                    if isinstance(sub, dict):
-                        flat_sections.append(sub)
-            else:
-                flat_sections.append(sec)
-
-        auth_error_notice = None
-        for sec in flat_sections:
+            # Auth error check
             msg_r = sec.get("messageRenderer") or sec.get("musicNotifierShelfRenderer")
             if msg_r:
-                runs = (
-                    msg_r.get("text", {}).get("runs", [])
-                    or msg_r.get("title", {}).get("runs", [])
-                    or []
-                )
-                notice = "".join(r.get("text", "") for r in runs).strip()
-                if notice:
-                    if any(w in notice.lower() for w in ("войдите", "sign in", "login", "аккаунт", "account")):
-                        auth_error_notice = notice
+                runs = msg_r.get("text", {}).get("runs", []) or msg_r.get("title", {}).get("runs", []) or []
+                notice = "".join(r.get("text", "") for r in runs if isinstance(r, dict)).strip()
+                if notice and any(w in notice.lower() for w in ("войдите", "sign in", "login", "аккаунт", "account")):
+                    auth_error_notice = notice
+
+            if "itemSectionRenderer" in sec:
+                isr = sec["itemSectionRenderer"]
+                sec_title = _extract_title_from_node(isr)
+                isr_contents = isr.get("contents", []) or []
+                for sub in isr_contents:
+                    if not isinstance(sub, dict):
+                        continue
+                    renderer = sub.get("musicShelfRenderer") or sub.get("musicCarouselShelfRenderer")
+                    if renderer:
+                        shelf_title = _extract_title_from_node(renderer) or sec_title
+                        target_shelves.append((shelf_title, renderer))
+            else:
+                renderer = sec.get("musicShelfRenderer") or sec.get("musicCarouselShelfRenderer")
+                if renderer:
+                    shelf_title = _extract_title_from_node(renderer) or _extract_title_from_node(sec)
+                    target_shelves.append((shelf_title, renderer))
 
         if auth_error_notice:
             raise ValueError(f"{auth_error_notice} (требуется вход в YouTube Music)")
-
-        target_shelves = []
-        for shelf in flat_sections:
-            renderer = shelf.get("musicShelfRenderer") or shelf.get("musicCarouselShelfRenderer")
-            if not renderer:
-                continue
-            title_runs = renderer.get("title", {}).get("runs", [])
-            shelf_title = "".join(r.get("text", "") for r in title_runs).strip()
-            target_shelves.append((shelf_title, renderer))
 
         def _find_continuation_token(sec_node, items_list):
             if isinstance(sec_node, dict):
@@ -4574,7 +4691,7 @@ class MusicStats(BasePlugin):
 
         curr_token = _find_continuation_token(sec_list_renderer, contents)
         cont_step = 0
-        max_steps = 60
+        max_steps = max(0, int(max_continuations))
         while curr_token and cont_step < max_steps:
             cont_step += 1
             if progress_cb:
@@ -4630,21 +4747,44 @@ class MusicStats(BasePlugin):
                 next_token = _find_continuation_token(ms_cont, ms_items)
 
             for sec in new_sections:
-                renderer = sec.get("musicShelfRenderer") or sec.get("musicCarouselShelfRenderer")
-                if not renderer:
+                if not isinstance(sec, dict):
                     continue
-                title_runs = renderer.get("title", {}).get("runs", [])
-                shelf_title = "".join(r.get("text", "") for r in title_runs).strip()
-                target_shelves.append((shelf_title, renderer))
+                if "itemSectionRenderer" in sec:
+                    isr = sec["itemSectionRenderer"]
+                    sec_title = _extract_title_from_node(isr)
+                    isr_contents = isr.get("contents", []) or []
+                    for sub in isr_contents:
+                        if not isinstance(sub, dict):
+                            continue
+                        renderer = sub.get("musicShelfRenderer") or sub.get("musicCarouselShelfRenderer")
+                        if renderer:
+                            shelf_title = _extract_title_from_node(renderer) or sec_title
+                            target_shelves.append((shelf_title, renderer))
+                else:
+                    renderer = sec.get("musicShelfRenderer") or sec.get("musicCarouselShelfRenderer")
+                    if renderer:
+                        shelf_title = _extract_title_from_node(renderer) or _extract_title_from_node(sec)
+                        target_shelves.append((shelf_title, renderer))
 
             if not next_token or next_token == curr_token:
                 break
             curr_token = next_token
 
         tracks = []
-        curr_date = datetime.now().date()
+        curr_date = None
         for shelf_title, shelf in target_shelves:
-            curr_date = self._parse_ytm_date(shelf_title, curr_date)
+            parsed_d = self._parse_ytm_date(shelf_title, curr_date)
+            if parsed_d is not None:
+                curr_date = parsed_d
+            elif curr_date is None:
+                # If the first shelf has no recognizable date, DO NOT default to today
+                # unless its title explicitly contains "сегодня" or "today"!
+                st_low = (shelf_title or "").strip().lower()
+                if "сегодня" in st_low or "today" in st_low:
+                    curr_date = datetime.now().date()
+                else:
+                    curr_date = datetime.now().date() - timedelta(days=1)
+
             date_str = curr_date.strftime("%Y-%m-%d")
             items = shelf.get("contents", []) or []
             for it in items:
@@ -4724,13 +4864,15 @@ class MusicStats(BasePlugin):
                             break
 
                 if title:
+                    p_id = f"ytm_{video_id}_{date_str}" if video_id else f"ytm_{artist}_{title}_{date_str}_{dur_sec}"
                     tracks.append({
-                        "id": video_id,
+                        "id": p_id,
+                        "play_id": p_id,
+                        "video_id": video_id,
                         "title": title,
                         "artist": artist,
                         "duration": dur_sec,
                         "date": date_str,
-                        "play_id": f"ytm_{video_id}_{date_str}" if video_id else f"ytm_{artist}_{title}_{date_str}_{dur_sec}",
                     })
 
         self.log(f"YTM total tracks parsed: {len(tracks)}")
@@ -4782,6 +4924,8 @@ class MusicStats(BasePlugin):
                             self._ym_synced_ids.add(pid)
                         total_added += 1
                         batch.append({
+                            "id": pid,
+                            "play_id": pid,
                             "date": t["date"],
                             "title": t["title"],
                             "artist": t["artist"],
@@ -4823,20 +4967,22 @@ class MusicStats(BasePlugin):
 
         threading.Thread(target=_bg_sync, daemon=True).start()
 
-    def _open_ytm_auth(self, view=None, *args, **kwargs):
+    def _open_ytm_auth(self, view=None, on_success=None, *args, **kwargs):
         plugin = self
+        act_hint = self._resolve_activity(view)
 
         def _ui():
             try:
+                from org.telegram.ui.ActionBar import Theme
                 from org.telegram.messenger import AndroidUtilities
                 from android.webkit import CookieManager, WebView, WebViewClient
                 from android.widget import LinearLayout, EditText
                 from android.view import View, WindowManager
                 from android.content import DialogInterface
 
-                frag = get_last_fragment()
-                act = frag.getParentActivity() if frag else None
+                act = plugin._resolve_activity(act_hint or view)
                 if not act:
+                    plugin.log("YTM auth: could not resolve activity")
                     return
 
                 is_closed = [False]
@@ -4953,6 +5099,11 @@ class MusicStats(BasePlugin):
                             pass
                         _cleanup_webview()
                         BulletinHelper.show_success(L.g("ytm_login_success"))
+                        if callable(on_success):
+                            try:
+                                on_success()
+                            except Exception as e_cb:
+                                plugin.log(f"ytm on_success callback error: {e_cb}")
 
                     run_on_ui_thread(_dismiss_and_notify)
 
@@ -4983,6 +5134,7 @@ class MusicStats(BasePlugin):
 
                 dlg = builder.create()
                 dlg_ref[0] = dlg
+                plugin._active_platforms_dialog = dlg
                 dlg.show()
 
                 real_dialog = None
@@ -5118,43 +5270,51 @@ class MusicStats(BasePlugin):
 
         plugin = self
         def _bg():
-            time.sleep(4.0)
-            try:
-                plugin.log("YTM startup sync: checking history...")
-                tracks, _ = plugin._fetch_ytm_all_history(cookie)
-                if not tracks:
+            for delay in (4.5, 15.0):
+                time.sleep(delay)
+                try:
+                    plugin.log("YTM startup sync: checking history...")
+                    tracks, _ = plugin._fetch_ytm_all_history(cookie, max_continuations=1)
+                    if not tracks:
+                        plugin._record_sync_time("sync_ytm_last_time")
+                        try:
+                            plugin.dex.call("pyOnStatsDataChanged")
+                        except Exception:
+                            pass
+                        return
+                    new_tracks = []
+                    for t in tracks:
+                        pid = t.get("play_id")
+                        if pid and pid in plugin._ym_synced_ids:
+                            continue
+                        if pid:
+                            plugin._ym_synced_ids.add(pid)
+                        new_tracks.append({
+                            "id": pid,
+                            "play_id": pid,
+                            "date": t["date"],
+                            "title": t["title"],
+                            "artist": t["artist"],
+                            "duration": t["duration"],
+                        })
+                    if new_tracks:
+                        plugin.dex.call("pyImportYmTracks", json.dumps(new_tracks))
+                        plugin._save_synced_ids()
+                        plugin.log(f"YTM startup sync: imported {len(new_tracks)} new tracks")
                     plugin._record_sync_time("sync_ytm_last_time")
                     try:
                         plugin.dex.call("pyOnStatsDataChanged")
                     except Exception:
                         pass
-                    return
-                new_tracks = []
-                for t in tracks:
-                    pid = t.get("play_id")
-                    if pid and pid in plugin._ym_synced_ids:
+                    break
+                except Exception as e:
+                    if plugin._is_network_error(e):
+                        plugin.log(f"YTM startup sync: offline / DNS not ready ({e}), retrying...")
                         continue
-                    if pid:
-                        plugin._ym_synced_ids.add(pid)
-                    new_tracks.append({
-                        "date": t["date"],
-                        "title": t["title"],
-                        "artist": t["artist"],
-                        "duration": t["duration"],
-                    })
-                if new_tracks:
-                    plugin.dex.call("pyImportYmTracks", json.dumps(new_tracks))
-                    plugin._save_synced_ids()
-                    plugin.log(f"YTM startup sync: imported {len(new_tracks)} new tracks")
-                plugin._record_sync_time("sync_ytm_last_time")
-                try:
-                    plugin.dex.call("pyOnStatsDataChanged")
-                except Exception:
-                    pass
-            except Exception as e:
-                plugin.log(f"YTM startup sync failed: {e}")
+                    else:
+                        plugin.log(f"YTM startup sync failed: {e}")
+                        break
 
-        threading.Thread(target=_bg, daemon=True).start()
 
 # __DEX_BEGIN__
 # PLACEHOLDER

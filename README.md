@@ -28,7 +28,7 @@
 ## 📥 Установка
 
 1. Перейдите во вкладку [**Releases**](https://github.com/MaxExteraPlugins/max_music_stats/releases/latest).
-2. Скачайте файл плагина `max_music_stats_v1.3.14.plugin`.
+2. Скачайте файл плагина `max_music_stats_v1.3.15.plugin`.
 3. Отправьте файл в Telegram (в «Избранное») или откройте его через проводник в exteraGram / AyuGram.
 4. Нажмите на сообщение с плагином и выберите **«Установить плагин»**.
 

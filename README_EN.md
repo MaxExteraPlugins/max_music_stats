@@ -28,7 +28,7 @@ Listening music statistics from various services integrated in profile.
 ## 📥 Installation
 
 1. Navigate to the [**Releases**](https://github.com/MaxExteraPlugins/max_music_stats/releases/latest) section.
-2. Download the `max_music_stats_v1.3.14.plugin` file.
+2. Download the `max_music_stats_v1.3.15.plugin` file.
 3. Send the file to your Telegram Saved Messages or open it via file manager in exteraGram / AyuGram.
 4. Tap the file in Telegram and choose **"Install plugin"**.
 

@@ -122,6 +122,19 @@ public class Main {
     public static void pyRegisterSyncAllCallback(Runnable r) {
         sSyncAllServicesCallback = r;
     }
+    public static Runnable sOpenExternalPlatformsCallback = null;
+    public static void pyRegisterOpenExternalPlatformsCallback(Runnable r) {
+        sOpenExternalPlatformsCallback = r;
+    }
+    public static void triggerOpenExternalPlatforms() {
+        if (sOpenExternalPlatformsCallback != null) {
+            try {
+                sOpenExternalPlatformsCallback.run();
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+        }
+    }
     public static void triggerSyncAllServices() {
         if (sSyncAllServicesCallback != null) {
             try {
@@ -132,8 +145,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.13";
-    public static final int VERSION_CODE = 43;
+    public static final String VERSION = "1.3.15";
+    public static final int VERSION_CODE = 45;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -3449,7 +3462,7 @@ public static StatsStore getInstance(long accountKey) {
 
             content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(14), AndroidUtilities.dp(14), AndroidUtilities.dp(24));
+            content.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(24));
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
             rebuildAllCards(context);
@@ -3711,6 +3724,30 @@ public static StatsStore getInstance(long accountKey) {
 
             updateSettingsDialogViews(tempThemeMode[0], tempAccentColor[0], pillSystem, pillLight, pillDark, colorPills, colors);
 
+            TextView extHdr = new TextView(context);
+            extHdr.setText(isRu ? "СТОРОННИЕ ПЛОЩАДКИ" : "EXTERNAL PLATFORMS");
+            extHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            extHdr.setTypeface(Typeface.DEFAULT_BOLD);
+            extHdr.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
+            extHdr.setPadding(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(8));
+            layout.addView(extHdr);
+
+            TextView extBtn = new TextView(context);
+            extBtn.setText(isRu ? "Подключить / Настроить площадки ›" : "Connect / Manage Platforms ›");
+            extBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            extBtn.setTypeface(AndroidUtilities.bold());
+            extBtn.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+            extBtn.setGravity(Gravity.CENTER);
+            extBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+            extBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Theme.getColor(Theme.key_windowBackgroundGray), Theme.getColor(Theme.key_listSelector)));
+            extBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    triggerOpenExternalPlatforms();
+                }
+            });
+            layout.addView(extBtn, LayoutHelper.createLinear(MP, WC));
+
             builder.setView(sv);
             builder.setPositiveButton(isRu ? "Применить" : "Apply", new AlertDialog.OnButtonClickListener() {
                 @Override
@@ -3873,89 +3910,60 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         private void buildStreakCard(final Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "Ударный режим" : "Streak"));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(8));
-
-            TextView header = createCardHeader(context, isRussian() ? "УДАРНЫЙ РЕЖИМ" : "STREAK");
-            headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            TextView calBtn = new TextView(context);
-            calBtn.setText(isRussian() ? "📅 Календарь" : "📅 Calendar");
-            calBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            calBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            calBtn.setTextColor(getAccentColor());
-            calBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-            calBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            calBtn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    StreakCalendarDialog.show(context);
-                }
-            });
-            headerRow.addView(calBtn, LayoutHelper.createLinear(WC, WC));
-            card.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+            LinearLayout container = createSectionContainer(context);
 
             LinearLayout topRow = new LinearLayout(context);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
-            topRow.setPadding(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(8));
+            topRow.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
 
             streakCountTv = new TextView(context);
             streakCountTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 32);
-            streakCountTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            streakCountTv.setTypeface(AndroidUtilities.bold());
             streakCountTv.setTextColor(0xFFF97316);
             topRow.addView(streakCountTv, LayoutHelper.createLinear(WC, WC));
 
             streakSuffixTv = new TextView(context);
-            streakSuffixTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            streakSuffixTv.setTypeface(Typeface.DEFAULT_BOLD);
+            streakSuffixTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            streakSuffixTv.setTypeface(AndroidUtilities.bold());
             streakSuffixTv.setTextColor(getTextSecondaryColor());
-            topRow.addView(streakSuffixTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
+            topRow.addView(streakSuffixTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            ((LinearLayout.LayoutParams) streakSuffixTv.getLayoutParams()).leftMargin = AndroidUtilities.dp(8);
 
-            card.addView(topRow, LayoutHelper.createLinear(MP, WC));
-
-            streakDaysRow = new LinearLayout(context);
-            streakDaysRow.setOrientation(LinearLayout.VERTICAL);
-            streakDaysRow.setPadding(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(4));
-            card.addView(streakDaysRow, LayoutHelper.createLinear(MP, WC));
-
-            // Bottom action button: "Поделиться результатом"
-            TextView bottomShareBtn = new TextView(context);
-            bottomShareBtn.setText(isRussian() ? "Поделиться результатом" : "Share result");
-            bottomShareBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            bottomShareBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            bottomShareBtn.setGravity(Gravity.CENTER);
-            bottomShareBtn.setTextColor(Color.WHITE);
-            bottomShareBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), getAccentColor(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
-            bottomShareBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
-            bottomShareBtn.setOnClickListener(new View.OnClickListener() {
+            TextView shareIconBtn = new TextView(context);
+            shareIconBtn.setText(isRu ? "Поделиться" : "Share");
+            shareIconBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            shareIconBtn.setTypeface(AndroidUtilities.bold());
+            shareIconBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            shareIconBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
+            shareIconBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            shareIconBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     shareStreakToChat();
                 }
             });
-            card.addView(bottomShareBtn, LayoutHelper.createLinear(MP, WC, 0, 8, 0, 2));
+            topRow.addView(shareIconBtn, LayoutHelper.createLinear(WC, WC));
+
+            container.addView(topRow, LayoutHelper.createLinear(MP, WC));
+
+            streakDaysRow = new LinearLayout(context);
+            streakDaysRow.setOrientation(LinearLayout.VERTICAL);
+            streakDaysRow.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+            container.addView(streakDaysRow, LayoutHelper.createLinear(MP, WC));
+
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildTodayCard(Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "Сегодня" : "Today"));
 
-            TextView header = createCardHeader(context, isRussian() ? "СЕГОДНЯ" : "TODAY");
-            card.addView(header);
-
-            SimpleDateFormat sdf = new SimpleDateFormat(isRussian() ? "EEEE, d MMMM yyyy г." : "EEEE, MMMM d, yyyy", isRussian() ? Locale.forLanguageTag("ru") : Locale.US);
-            TextView dateSub = new TextView(context);
-            dateSub.setText(capitalizeFirst(sdf.format(new Date())));
-            dateSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            dateSub.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            dateSub.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            card.addView(dateSub);
+            LinearLayout container = createSectionContainer(context);
+            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
             // Live Now Playing banner
             nowPlayingBox = new LinearLayout(context);
@@ -3963,8 +3971,8 @@ public static StatsStore getInstance(long accountKey) {
             nowPlayingBox.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.parseColor("#1A26D07C"), Color.parseColor("#3326D07C")));
             nowPlayingBox.setClickable(true);
             nowPlayingBox.setFocusable(true);
-            nowPlayingBox.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-            nowPlayingBox.setOnClickListener(new View.OnClickListener() { // from class: com.exteraplugins.music_stats.Main.MusicStatsActivity.NowPlayingClick
+            nowPlayingBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
+            nowPlayingBox.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     pyOpenAudioPlayer(v.getContext());
@@ -3973,37 +3981,38 @@ public static StatsStore getInstance(long accountKey) {
             nowPlayingTv = new TextView(context);
             nowPlayingTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             nowPlayingTv.setTextColor(Color.parseColor("#26D07C"));
-            nowPlayingTv.setTypeface(Typeface.DEFAULT_BOLD);
+            nowPlayingTv.setTypeface(AndroidUtilities.bold());
             nowPlayingTv.setSingleLine(true);
             nowPlayingTv.setEllipsize(TextUtils.TruncateAt.END);
             ((LinearLayout) nowPlayingBox).addView(nowPlayingTv, LayoutHelper.createLinear(MP, WC));
-            card.addView(nowPlayingBox, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
+            nowPlayingBox.setVisibility(View.GONE);
+            container.addView(nowPlayingBox, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
 
-            // Two stat columns
+            // Two stat columns in TG card style
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
 
             // Left tile: Time
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
             timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             todayTimeTv = new TextView(context);
             todayTimeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            todayTimeTv.setTypeface(Typeface.DEFAULT_BOLD);
+            todayTimeTv.setTypeface(AndroidUtilities.bold());
             todayTimeTv.setTextColor(getAccentColor());
             timeTile.addView(todayTimeTv);
 
             TextView timeLabel = new TextView(context);
-            timeLabel.setText(isRussian() ? "ВРЕМЯ МУЗЫКИ" : "MUSIC TIME");
+            timeLabel.setText(isRu ? "ВРЕМЯ МУЗЫКИ" : "MUSIC TIME");
             timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            timeLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            timeLabel.setTypeface(AndroidUtilities.bold());
             timeLabel.setTextColor(getTextSecondaryColor());
             timeLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
             timeTile.addView(timeLabel);
 
-            row.addView(timeTile, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            row.addView(timeTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             View spacer = new View(context);
             row.addView(spacer, LayoutHelper.createLinear(10, MP));
@@ -4013,7 +4022,7 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.setOrientation(LinearLayout.VERTICAL);
             tracksTile.setClickable(true);
             tracksTile.setFocusable(true);
-            tracksTile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            tracksTile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
             tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
             tracksTile.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -4024,20 +4033,22 @@ public static StatsStore getInstance(long accountKey) {
 
             todayTracksTv = new TextView(context);
             todayTracksTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            todayTracksTv.setTypeface(Typeface.DEFAULT_BOLD);
-            todayTracksTv.setTextColor(getTextPrimaryColor());
+            todayTracksTv.setTypeface(AndroidUtilities.bold());
+            todayTracksTv.setTextColor(getAccentColor());
             tracksTile.addView(todayTracksTv);
 
             TextView tracksLabel = new TextView(context);
-            tracksLabel.setText(isRussian() ? "ПРОСЛУШАНО ТРЕКОВ" : "TRACKS PLAYED");
+            tracksLabel.setText(isRu ? "ПРОСЛУШАНО ТРЕКОВ" : "TRACKS PLAYED");
             tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            tracksLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            tracksLabel.setTypeface(AndroidUtilities.bold());
             tracksLabel.setTextColor(getTextSecondaryColor());
             tracksLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
             tracksTile.addView(tracksLabel);
 
-            row.addView(tracksTile, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-            card.addView(row, LayoutHelper.createLinear(MP, WC));
+            row.addView(tracksTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            container.addView(row, LayoutHelper.createLinear(MP, WC));
+
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildLastSyncCard(final Context context, LinearLayout parent) {
@@ -4055,24 +4066,26 @@ public static StatsStore getInstance(long accountKey) {
             }
 
             final boolean isRu = isRussian();
-            lastSyncCard = createCardLayout(context);
+            parent.addView(createSectionHeader(context, isRu ? "Внешние сервисы" : "External Services"));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(8));
+            lastSyncCard = createSectionContainer(context);
 
-            TextView hdr = createCardHeader(context, isRu ? "ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ" : "LAST SYNC");
-            headerRow.addView(hdr, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            lastSyncItemsContainer = new LinearLayout(context);
+            lastSyncItemsContainer.setOrientation(LinearLayout.VERTICAL);
+            lastSyncCard.addView(lastSyncItemsContainer, LayoutHelper.createLinear(MP, WC));
+
+            lastSyncCard.addView(createDivider(context, 21));
 
             lastSyncBtn = new TextView(context);
-            lastSyncBtn.setText(isRu ? "Обновить" : "Sync");
-            lastSyncBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            lastSyncBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            lastSyncBtn.setTextColor(getAccentColor());
-            lastSyncBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            lastSyncBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
+            lastSyncBtn.setText(isRu ? "Синхронизировать сейчас" : "Sync Now");
+            lastSyncBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            lastSyncBtn.setTypeface(AndroidUtilities.bold());
+            lastSyncBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
             lastSyncBtn.setGravity(Gravity.CENTER);
+            lastSyncBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+            lastSyncBtn.setClickable(true);
+            lastSyncBtn.setFocusable(true);
+            lastSyncBtn.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
             lastSyncBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -4084,7 +4097,7 @@ public static StatsStore getInstance(long accountKey) {
                         @Override
                         public void run() {
                             if (lastSyncBtn != null) {
-                                lastSyncBtn.setText(isRu ? "Обновить" : "Sync");
+                                lastSyncBtn.setText(isRu ? "Синхронизировать сейчас" : "Sync Now");
                                 lastSyncBtn.setAlpha(1.0f);
                                 lastSyncBtn.setEnabled(true);
                             }
@@ -4093,15 +4106,10 @@ public static StatsStore getInstance(long accountKey) {
                     }, 4000L);
                 }
             });
-            headerRow.addView(lastSyncBtn, LayoutHelper.createLinear(WC, WC));
-            lastSyncCard.addView(headerRow, LayoutHelper.createLinear(MP, WC));
-
-            lastSyncItemsContainer = new LinearLayout(context);
-            lastSyncItemsContainer.setOrientation(LinearLayout.VERTICAL);
-            lastSyncCard.addView(lastSyncItemsContainer, LayoutHelper.createLinear(MP, WC));
+            lastSyncCard.addView(lastSyncBtn, LayoutHelper.createLinear(MP, WC));
 
             updateLastSyncCard();
-            parent.addView(lastSyncCard, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            parent.addView(lastSyncCard, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void updateLastSyncCard() {
@@ -4109,7 +4117,6 @@ public static StatsStore getInstance(long accountKey) {
             Context context = lastSyncItemsContainer.getContext();
             lastSyncItemsContainer.removeAllViews();
             boolean isRu = isRussian();
-            boolean modern = isModernStyle();
 
             SharedPreferences prefs = getTabPreferences();
             if (prefs == null && context != null) {
@@ -4145,32 +4152,27 @@ public static StatsStore getInstance(long accountKey) {
 
             for (int i = 0; i < rows.size(); i++) {
                 SvcRowItem r = rows.get(i);
-                LinearLayout row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
-
-                TextView nameTv = new TextView(context);
-                nameTv.setText(r.name);
-                nameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                nameTv.setTypeface(Typeface.DEFAULT_BOLD);
-                nameTv.setTextColor(getTextPrimaryColor());
-                row.addView(nameTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                TextView timeTv = new TextView(context);
-                timeTv.setText(formatSyncTime(r.lastTime, isRu));
-                timeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                timeTv.setTextColor(getTextSecondaryColor());
-                timeTv.setGravity(Gravity.RIGHT);
-                row.addView(timeTv);
-
+                LinearLayout row = createSettingsCell(context, r.name, formatSyncTime(r.lastTime, isRu), true, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        triggerOpenExternalPlatforms();
+                    }
+                });
                 lastSyncItemsContainer.addView(row, LayoutHelper.createLinear(MP, WC));
 
                 if (i < rows.size() - 1) {
-                    View div = new View(context);
-                    div.setBackgroundColor(getDividerColor());
-                    lastSyncItemsContainer.addView(div, LayoutHelper.createLinear(MP, 1, 0, 4, 0, 4));
+                    lastSyncItemsContainer.addView(createDivider(context, 21));
                 }
+            }
+            if (rows.size() > 0) {
+                lastSyncItemsContainer.addView(createDivider(context, 21));
+                LinearLayout manageRow = createSettingsCell(context, isRu ? "Настроить площадки" : "Manage Platforms", "", true, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        triggerOpenExternalPlatforms();
+                    }
+                });
+                lastSyncItemsContainer.addView(manageRow, LayoutHelper.createLinear(MP, WC));
             }
         }
 
@@ -4204,296 +4206,169 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         private void buildChartCard(final Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            final boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "График активности" : "Activity Chart"));
 
-            if (isModernStyle()) {
-                LinearLayout headerRow = new LinearLayout(context);
-                headerRow.setOrientation(LinearLayout.HORIZONTAL);
-                headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout container = createSectionContainer(context);
+            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
-                TextView header = createCardHeader(context, isRussian() ? "ГРАФИК АКТИВНОСТИ" : "ACTIVITY CHART");
-                headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-                final TextView periodChip = new TextView(context);
-                final TextView metricChip = new TextView(context);
+            final TextView periodChip = new TextView(context);
+            final TextView metricChip = new TextView(context);
 
-                final String[] periodNames = isRussian() ? new String[]{"Неделя ▾", "Месяц ▾", "Год ▾"} : new String[]{"Week ▾", "Month ▾", "Year ▾"};
-                final String[] metricNames = isRussian() ? new String[]{"По времени ▾", "По трекам ▾"} : new String[]{"By time ▾", "By tracks ▾"};
+            final String[] periodNames = isRu ? new String[]{"Неделя ▾", "Месяц ▾", "Год ▾"} : new String[]{"Week ▾", "Month ▾", "Year ▾"};
+            final String[] metricNames = isRu ? new String[]{"По времени ▾", "По трекам ▾"} : new String[]{"By time ▾", "By tracks ▾"};
 
-                periodChip.setText(periodNames[selectedPeriod]);
-                periodChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                periodChip.setTypeface(Typeface.DEFAULT_BOLD);
-                periodChip.setTextColor(getAccentColor());
-                periodChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                periodChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                periodChip.setGravity(Gravity.CENTER);
-                periodChip.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(final View v) {
-                        String[] items = isRussian() ? new String[]{"За неделю", "За месяц", "За год"} : new String[]{"Past week", "Past month", "Past year"};
-                        showCustomDropdown(context, v, items, selectedPeriod, new OnDropdownSelectedListener() {
-                            @Override
-                            public void onSelected(int index) {
-                                selectedPeriod = index;
-                                periodChip.setText(periodNames[selectedPeriod]);
-                                updateChartData();
-                            }
-                        });
-                    }
-                });
+            periodChip.setText(periodNames[selectedPeriod]);
+            periodChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            periodChip.setTypeface(AndroidUtilities.bold());
+            periodChip.setTextColor(getAccentColor());
+            periodChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            periodChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
+            periodChip.setGravity(Gravity.CENTER);
+            periodChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(final View v) {
+                    String[] items = isRu ? new String[]{"За неделю", "За месяц", "За год"} : new String[]{"Past week", "Past month", "Past year"};
+                    showCustomDropdown(context, v, items, selectedPeriod, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            selectedPeriod = index;
+                            periodChip.setText(periodNames[selectedPeriod]);
+                            updateChartData();
+                        }
+                    });
+                }
+            });
 
-                metricChip.setText(metricNames[selectedMetric]);
-                metricChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                metricChip.setTypeface(Typeface.DEFAULT_BOLD);
-                metricChip.setTextColor(getTextSecondaryColor());
-                metricChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                metricChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                metricChip.setGravity(Gravity.CENTER);
-                metricChip.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(final View v) {
-                        String[] items = isRussian() ? new String[]{"По времени", "По трекам"} : new String[]{"By time", "By tracks"};
-                        showCustomDropdown(context, v, items, selectedMetric, new OnDropdownSelectedListener() {
-                            @Override
-                            public void onSelected(int index) {
-                                selectedMetric = index;
-                                metricChip.setText(metricNames[selectedMetric]);
-                                updateChartData();
-                            }
-                        });
-                    }
-                });
+            metricChip.setText(metricNames[selectedMetric]);
+            metricChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            metricChip.setTypeface(AndroidUtilities.bold());
+            metricChip.setTextColor(getTextSecondaryColor());
+            metricChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            metricChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
+            metricChip.setGravity(Gravity.CENTER);
+            metricChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(final View v) {
+                    String[] items = isRu ? new String[]{"По времени", "По трекам"} : new String[]{"By time", "By tracks"};
+                    showCustomDropdown(context, v, items, selectedMetric, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            selectedMetric = index;
+                            metricChip.setText(metricNames[selectedMetric]);
+                            updateChartData();
+                        }
+                    });
+                }
+            });
 
-                headerRow.addView(periodChip, LayoutHelper.createLinear(WC, WC, 0, 0, 6, 0));
-                headerRow.addView(metricChip, LayoutHelper.createLinear(WC, WC));
-                card.addView(headerRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
+            headerRow.addView(periodChip, LayoutHelper.createLinear(WC, WC, 0, 0, 8, 0));
+            headerRow.addView(metricChip, LayoutHelper.createLinear(WC, WC));
+            container.addView(headerRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
 
-                // Canvas Chart View
-                chartView = new StatsChartView(context);
-                card.addView(chartView, LayoutHelper.createLinear(MP, 190, 0, 8, 0, 6));
+            // Canvas Chart View
+            chartView = new StatsChartView(context);
+            container.addView(chartView, LayoutHelper.createLinear(MP, 190, 0, 8, 0, 6));
 
-                chartSummaryTv = new TextView(context);
-                chartSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                chartSummaryTv.setTextColor(getTextSecondaryColor());
-                chartSummaryTv.setGravity(Gravity.CENTER);
-                card.addView(chartSummaryTv, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
-                updateChartData();
-            } else {
-                TextView header = createCardHeader(context, isRussian() ? "ГРАФИК АКТИВНОСТИ" : "ACTIVITY CHART");
-                card.addView(header);
+            chartSummaryTv = new TextView(context);
+            chartSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            chartSummaryTv.setTextColor(getTextSecondaryColor());
+            chartSummaryTv.setGravity(Gravity.CENTER);
+            container.addView(chartSummaryTv, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
 
-                // Filter row: Period tabs & Metric tabs
-                LinearLayout filtersLayout = new LinearLayout(context);
-                filtersLayout.setOrientation(LinearLayout.VERTICAL);
-                card.addView(filtersLayout, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
-
-                // Period buttons row
-                LinearLayout periodRow = new LinearLayout(context);
-                periodRow.setOrientation(LinearLayout.HORIZONTAL);
-                filtersLayout.addView(periodRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
-
-                final TextView btnWeek = createFilterPill(context, isRussian() ? "Неделя" : "Week");
-                final TextView btnMonth = createFilterPill(context, isRussian() ? "Месяц" : "Month");
-                final TextView btnYear = createFilterPill(context, isRussian() ? "Год" : "Year");
-
-                periodRow.addView(btnWeek, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                periodRow.addView(btnMonth, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                periodRow.addView(btnYear, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-
-                // Metric buttons row
-                LinearLayout metricRow = new LinearLayout(context);
-                metricRow.setOrientation(LinearLayout.HORIZONTAL);
-                filtersLayout.addView(metricRow, LayoutHelper.createLinear(MP, WC));
-
-                final TextView btnTime = createFilterPill(context, isRussian() ? "По времени" : "By Time");
-                final TextView btnTracks = createFilterPill(context, isRussian() ? "По трекам" : "By Tracks");
-
-                metricRow.addView(btnTime, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                metricRow.addView(btnTracks, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-
-                final Runnable updateFilterButtons = new Runnable() {
-                    @Override
-                    public void run() {
-                        applyPillStyle(btnWeek, selectedPeriod == PERIOD_WEEK);
-                        applyPillStyle(btnMonth, selectedPeriod == PERIOD_MONTH);
-                        applyPillStyle(btnYear, selectedPeriod == PERIOD_YEAR);
-                        applyPillStyle(btnTime, selectedMetric == METRIC_TIME);
-                        applyPillStyle(btnTracks, selectedMetric == METRIC_TRACKS);
-                        updateChartData();
-                    }
-                };
-
-                btnWeek.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedPeriod = PERIOD_WEEK;
-                        updateFilterButtons.run();
-                    }
-                });
-                btnMonth.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedPeriod = PERIOD_MONTH;
-                        updateFilterButtons.run();
-                    }
-                });
-                btnYear.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedPeriod = PERIOD_YEAR;
-                        updateFilterButtons.run();
-                    }
-                });
-                btnTime.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedMetric = METRIC_TIME;
-                        updateFilterButtons.run();
-                    }
-                });
-                btnTracks.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedMetric = METRIC_TRACKS;
-                        updateFilterButtons.run();
-                    }
-                });
-
-                // Canvas Chart View
-                chartView = new StatsChartView(context);
-                card.addView(chartView, LayoutHelper.createLinear(MP, 190, 0, 8, 0, 6));
-
-                // Summary text below chart
-                chartSummaryTv = new TextView(context);
-                chartSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                chartSummaryTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-                chartSummaryTv.setGravity(Gravity.CENTER);
-                card.addView(chartSummaryTv, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
-
-                updateFilterButtons.run();
-            }
+            updateChartData();
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildTopSongsCard(final Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            final boolean isRu = isRussian();
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            headerRow.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
 
-            if (isModernStyle()) {
-                LinearLayout headerRow = new LinearLayout(context);
-                headerRow.setOrientation(LinearLayout.HORIZONTAL);
-                headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView header = new TextView(context);
+            header.setText((isRu ? "ТОП ПЕСЕН" : "TOP TRACKS"));
+            header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            header.setTypeface(AndroidUtilities.bold());
+            header.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+            headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
-                TextView header = createCardHeader(context, isRussian() ? "ТОП ПЕСЕН" : "TOP TRACKS");
-                headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                final TextView songTabChip = new TextView(context);
-                final boolean isRu = isRussian();
-                if (selectedSongsTab == SONGS_TAB_CUSTOM_DATE) {
-                    songTabChip.setText(formatDateChip(selectedCustomDate, isRu) + " ▾");
-                } else {
-                    songTabChip.setText(selectedSongsTab == SONGS_TAB_TODAY ? (isRu ? "За сегодня ▾" : "Today ▾") : (isRu ? "За все время ▾" : "All time ▾"));
-                }
-                songTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                songTabChip.setTypeface(Typeface.DEFAULT_BOLD);
-                songTabChip.setTextColor(getAccentColor());
-                songTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                songTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                songTabChip.setGravity(Gravity.CENTER);
-                songTabChip.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(final View v) {
-                        String[] items = isRu
-                            ? new String[]{"За сегодня", "За все время", "Выбрать дату в календаре..."}
-                            : new String[]{"Today", "All time", "Select date in calendar..."};
-                        showCustomDropdown(context, v, items, selectedSongsTab, new OnDropdownSelectedListener() {
-                            @Override
-                            public void onSelected(int index) {
-                                if (index == 0) {
-                                    selectedSongsTab = SONGS_TAB_TODAY;
-                                    songTabChip.setText(isRu ? "За сегодня ▾" : "Today ▾");
-                                    updateTopSongs();
-                                } else if (index == 1) {
-                                    selectedSongsTab = SONGS_TAB_ALL_TIME;
-                                    songTabChip.setText(isRu ? "За все время ▾" : "All time ▾");
-                                    updateTopSongs();
-                                } else if (index == 2) {
-                                    StreakCalendarDialog.show(context, selectedCustomDate, new OnDateSelectedListener() {
-                                        @Override
-                                        public void onDateSelected(String dateStr) {
-                                            selectedSongsTab = SONGS_TAB_CUSTOM_DATE;
-                                            selectedCustomDate = dateStr;
-                                            songTabChip.setText(formatDateChip(dateStr, isRu) + " ▾");
-                                            updateTopSongs();
-                                        }
-                                    });
-                                }
-                            }
-                        });
-                    }
-                });
-                headerRow.addView(songTabChip, LayoutHelper.createLinear(WC, WC));
-                card.addView(headerRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
+            final TextView songTabChip = new TextView(context);
+            if (selectedSongsTab == SONGS_TAB_CUSTOM_DATE) {
+                songTabChip.setText(formatDateChip(selectedCustomDate, isRu) + " ▾");
             } else {
-                TextView header = createCardHeader(context, isRussian() ? "ТОП ПЕСЕН" : "TOP TRACKS");
-                card.addView(header);
-
-                LinearLayout tabRow = new LinearLayout(context);
-                tabRow.setOrientation(LinearLayout.HORIZONTAL);
-                card.addView(tabRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
-
-                btnSongToday = createFilterPill(context, isRussian() ? "За сегодня" : "Today");
-                btnSongAllTime = createFilterPill(context, isRussian() ? "За все время" : "All time");
-                tabRow.addView(btnSongToday, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                tabRow.addView(btnSongAllTime, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-
-                final Runnable updateSongPills = new Runnable() {
-                    @Override
-                    public void run() {
-                        applyPillStyle(btnSongToday, selectedSongsTab == SONGS_TAB_TODAY);
-                        applyPillStyle(btnSongAllTime, selectedSongsTab == SONGS_TAB_ALL_TIME);
-                        updateTopSongs();
-                    }
-                };
-
-                btnSongToday.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedSongsTab = SONGS_TAB_TODAY;
-                        updateSongPills.run();
-                    }
-                });
-                btnSongAllTime.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedSongsTab = SONGS_TAB_ALL_TIME;
-                        updateSongPills.run();
-                    }
-                });
-                applyPillStyle(btnSongToday, true);
-                applyPillStyle(btnSongAllTime, false);
+                songTabChip.setText(selectedSongsTab == SONGS_TAB_TODAY ? (isRu ? "За сегодня ▾" : "Today ▾") : (isRu ? "За все время ▾" : "All time ▾"));
             }
+            songTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            songTabChip.setTypeface(AndroidUtilities.bold());
+            songTabChip.setTextColor(getAccentColor());
+            songTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            songTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+            songTabChip.setGravity(Gravity.CENTER);
+            songTabChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(final View v) {
+                    String[] items = isRu
+                        ? new String[]{"За сегодня", "За все время", "Выбрать дату в календаре..."}
+                        : new String[]{"Today", "All time", "Select date in calendar..."};
+                    showCustomDropdown(context, v, items, selectedSongsTab, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            if (index == 0) {
+                                selectedSongsTab = SONGS_TAB_TODAY;
+                                songTabChip.setText(isRu ? "За сегодня ▾" : "Today ▾");
+                                updateTopSongs();
+                            } else if (index == 1) {
+                                selectedSongsTab = SONGS_TAB_ALL_TIME;
+                                songTabChip.setText(isRu ? "За все время ▾" : "All time ▾");
+                                updateTopSongs();
+                            } else if (index == 2) {
+                                StreakCalendarDialog.show(context, selectedCustomDate, new OnDateSelectedListener() {
+                                    @Override
+                                    public void onDateSelected(String dateStr) {
+                                        selectedSongsTab = SONGS_TAB_CUSTOM_DATE;
+                                        selectedCustomDate = dateStr;
+                                        songTabChip.setText(formatDateChip(dateStr, isRu) + " ▾");
+                                        updateTopSongs();
+                                    }
+                                });
+                            }
+                        }
+                    });
+                }
+            });
+            headerRow.addView(songTabChip, LayoutHelper.createLinear(WC, WC));
+            parent.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+
+            LinearLayout container = createSectionContainer(context);
 
             emptyTopSongsTv = new TextView(context);
-            emptyTopSongsTv.setText(isRussian() ? "Пока нет прослушанных треков." : "No tracks listened yet.");
-            emptyTopSongsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            emptyTopSongsTv.setText(isRu ? "Пока нет прослушанных треков." : "No tracks listened yet.");
+            emptyTopSongsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emptyTopSongsTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             emptyTopSongsTv.setGravity(Gravity.CENTER);
-            emptyTopSongsTv.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
-            card.addView(emptyTopSongsTv);
+            emptyTopSongsTv.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20));
+            container.addView(emptyTopSongsTv);
 
             topSongsContainer = new LinearLayout(context);
             topSongsContainer.setOrientation(LinearLayout.VERTICAL);
-            card.addView(topSongsContainer, LayoutHelper.createLinear(MP, WC));
+            container.addView(topSongsContainer, LayoutHelper.createLinear(MP, WC));
 
             showAllSongsBtn = new TextView(context);
-            showAllSongsBtn.setText(isRussian() ? "Полный список →" : "Full list →");
-            showAllSongsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            showAllSongsBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            showAllSongsBtn.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+            showAllSongsBtn.setText(isRu ? "Показать все" : "Show All");
+            showAllSongsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            showAllSongsBtn.setTypeface(AndroidUtilities.bold());
+            showAllSongsBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
             showAllSongsBtn.setGravity(Gravity.CENTER);
-            showAllSongsBtn.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(4));
-            showAllSongsBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            showAllSongsBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+            showAllSongsBtn.setClickable(true);
+            showAllSongsBtn.setFocusable(true);
+            showAllSongsBtn.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
             showAllSongsBtn.setVisibility(View.GONE);
             showAllSongsBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -4501,107 +4376,75 @@ public static StatsStore getInstance(long accountKey) {
                     presentFragment(new FullTopSongsActivity(selectedSongsTab, selectedCustomDate));
                 }
             });
-            card.addView(showAllSongsBtn, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
+            container.addView(showAllSongsBtn, LayoutHelper.createLinear(MP, WC));
 
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildFavoriteArtistsCard(final Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            final boolean isRu = isRussian();
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            headerRow.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
 
-            if (isModernStyle()) {
-                LinearLayout headerRow = new LinearLayout(context);
-                headerRow.setOrientation(LinearLayout.HORIZONTAL);
-                headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView header = new TextView(context);
+            header.setText((isRu ? "ЛЮБИМЫЕ ИСПОЛНИТЕЛИ" : "FAVORITE ARTISTS"));
+            header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            header.setTypeface(AndroidUtilities.bold());
+            header.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+            headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
-                TextView header = createCardHeader(context, isRussian() ? "ЛЮБИМЫЕ ИСПОЛНИТЕЛИ" : "FAVORITE ARTISTS");
-                headerRow.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            final TextView artistTabChip = new TextView(context);
+            final String[] artistTabNames = isRu ? new String[]{"За месяц ▾", "За все время ▾"} : new String[]{"This month ▾", "All time ▾"};
+            artistTabChip.setText(artistTabNames[selectedArtistsTab]);
+            artistTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            artistTabChip.setTypeface(AndroidUtilities.bold());
+            artistTabChip.setTextColor(getAccentColor());
+            artistTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            artistTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+            artistTabChip.setGravity(Gravity.CENTER);
+            artistTabChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(final View v) {
+                    String[] items = isRu ? new String[]{"За месяц", "За все время"} : new String[]{"This month", "All time"};
+                    showCustomDropdown(context, v, items, selectedArtistsTab, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            selectedArtistsTab = index;
+                            artistTabChip.setText(artistTabNames[selectedArtistsTab]);
+                            updateFavoriteArtists();
+                        }
+                    });
+                }
+            });
+            headerRow.addView(artistTabChip, LayoutHelper.createLinear(WC, WC));
+            parent.addView(headerRow, LayoutHelper.createLinear(MP, WC));
 
-                final TextView artistTabChip = new TextView(context);
-                final String[] artistTabNames = isRussian() ? new String[]{"За месяц ▾", "За все время ▾"} : new String[]{"This month ▾", "All time ▾"};
-                artistTabChip.setText(artistTabNames[selectedArtistsTab]);
-                artistTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                artistTabChip.setTypeface(Typeface.DEFAULT_BOLD);
-                artistTabChip.setTextColor(getAccentColor());
-                artistTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                artistTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                artistTabChip.setGravity(Gravity.CENTER);
-                artistTabChip.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(final View v) {
-                        String[] items = isRussian() ? new String[]{"За месяц", "За все время"} : new String[]{"This month", "All time"};
-                        showCustomDropdown(context, v, items, selectedArtistsTab, new OnDropdownSelectedListener() {
-                            @Override
-                            public void onSelected(int index) {
-                                selectedArtistsTab = index;
-                                artistTabChip.setText(artistTabNames[selectedArtistsTab]);
-                                updateFavoriteArtists();
-                            }
-                        });
-                    }
-                });
-                headerRow.addView(artistTabChip, LayoutHelper.createLinear(WC, WC));
-                card.addView(headerRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
-            } else {
-                TextView header = createCardHeader(context, isRussian() ? "ЛЮБИМЫЕ ИСПОЛНИТЕЛИ" : "FAVORITE ARTISTS");
-                card.addView(header);
-
-                LinearLayout tabRow = new LinearLayout(context);
-                tabRow.setOrientation(LinearLayout.HORIZONTAL);
-                card.addView(tabRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
-
-                btnArtistMonth = createFilterPill(context, isRussian() ? "За месяц" : "This month");
-                btnArtistAllTime = createFilterPill(context, isRussian() ? "За все время" : "All time");
-                tabRow.addView(btnArtistMonth, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                tabRow.addView(btnArtistAllTime, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-
-                final Runnable updateArtistPills = new Runnable() {
-                    @Override
-                    public void run() {
-                        applyPillStyle(btnArtistMonth, selectedArtistsTab == ARTISTS_TAB_MONTH);
-                        applyPillStyle(btnArtistAllTime, selectedArtistsTab == ARTISTS_TAB_ALL_TIME);
-                        updateFavoriteArtists();
-                    }
-                };
-
-                btnArtistMonth.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedArtistsTab = ARTISTS_TAB_MONTH;
-                        updateArtistPills.run();
-                    }
-                });
-                btnArtistAllTime.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        selectedArtistsTab = ARTISTS_TAB_ALL_TIME;
-                        updateArtistPills.run();
-                    }
-                });
-                applyPillStyle(btnArtistMonth, true);
-                applyPillStyle(btnArtistAllTime, false);
-            }
+            LinearLayout container = createSectionContainer(context);
 
             emptyFavoriteArtistsTv = new TextView(context);
-            emptyFavoriteArtistsTv.setText(isRussian() ? "Пока нет данных об исполнителях." : "No artist statistics yet.");
-            emptyFavoriteArtistsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            emptyFavoriteArtistsTv.setText(isRu ? "Пока нет данных об исполнителях." : "No artist statistics yet.");
+            emptyFavoriteArtistsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emptyFavoriteArtistsTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             emptyFavoriteArtistsTv.setGravity(Gravity.CENTER);
-            emptyFavoriteArtistsTv.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
-            card.addView(emptyFavoriteArtistsTv);
+            emptyFavoriteArtistsTv.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20));
+            container.addView(emptyFavoriteArtistsTv);
 
             favoriteArtistsContainer = new LinearLayout(context);
             favoriteArtistsContainer.setOrientation(LinearLayout.VERTICAL);
-            card.addView(favoriteArtistsContainer, LayoutHelper.createLinear(MP, WC));
+            container.addView(favoriteArtistsContainer, LayoutHelper.createLinear(MP, WC));
 
             showAllArtistsBtn = new TextView(context);
-            showAllArtistsBtn.setText(isRussian() ? "Полный список →" : "Full list →");
-            showAllArtistsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            showAllArtistsBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            showAllArtistsBtn.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+            showAllArtistsBtn.setText(isRu ? "Показать всех" : "Show All");
+            showAllArtistsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            showAllArtistsBtn.setTypeface(AndroidUtilities.bold());
+            showAllArtistsBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
             showAllArtistsBtn.setGravity(Gravity.CENTER);
-            showAllArtistsBtn.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(4));
-            showAllArtistsBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            showAllArtistsBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+            showAllArtistsBtn.setClickable(true);
+            showAllArtistsBtn.setFocusable(true);
+            showAllArtistsBtn.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
             showAllArtistsBtn.setVisibility(View.GONE);
             showAllArtistsBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -4609,16 +4452,17 @@ public static StatsStore getInstance(long accountKey) {
                     presentFragment(new FullTopArtistsActivity());
                 }
             });
-            card.addView(showAllArtistsBtn, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
+            container.addView(showAllArtistsBtn, LayoutHelper.createLinear(MP, WC));
 
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildRecordsCard(Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "Личные рекорды" : "Personal Records"));
 
-            TextView header = createCardHeader(context, isRussian() ? "ЛИЧНЫЕ РЕКОРДЫ" : "PERSONAL RECORDS");
-            card.addView(header);
+            LinearLayout container = createSectionContainer(context);
+            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -4626,21 +4470,21 @@ public static StatsStore getInstance(long accountKey) {
             // Left tile: Tracks record
             LinearLayout tracksTile = new LinearLayout(context);
             tracksTile.setOrientation(LinearLayout.VERTICAL);
-            tracksTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
-            tracksTile.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+            tracksTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTracksValTv = new TextView(context);
             recordTracksValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            recordTracksValTv.setTypeface(Typeface.DEFAULT_BOLD);
-            recordTracksValTv.setTextColor(getTextPrimaryColor());
+            recordTracksValTv.setTypeface(AndroidUtilities.bold());
+            recordTracksValTv.setTextColor(getAccentColor());
             tracksTile.addView(recordTracksValTv);
 
             TextView tracksLabel = new TextView(context);
-            tracksLabel.setText(isRussian() ? "ТРЕКОВ ЗА ДЕНЬ" : "TRACKS IN DAY");
+            tracksLabel.setText(isRu ? "ТРЕКОВ ЗА ДЕНЬ" : "TRACKS IN DAY");
             tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            tracksLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            tracksLabel.setTypeface(AndroidUtilities.bold());
             tracksLabel.setTextColor(getTextSecondaryColor());
-            tracksLabel.setPadding(0, AndroidUtilities.dp(2), 0, 0);
+            tracksLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
             tracksTile.addView(tracksLabel);
 
             recordTracksDateTv = new TextView(context);
@@ -4649,7 +4493,7 @@ public static StatsStore getInstance(long accountKey) {
             recordTracksDateTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             tracksTile.addView(recordTracksDateTv);
 
-            row.addView(tracksTile, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            row.addView(tracksTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             View spacer = new View(context);
             row.addView(spacer, LayoutHelper.createLinear(10, MP));
@@ -4657,21 +4501,21 @@ public static StatsStore getInstance(long accountKey) {
             // Right tile: Time record
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
-            timeTile.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTimeValTv = new TextView(context);
             recordTimeValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            recordTimeValTv.setTypeface(Typeface.DEFAULT_BOLD);
+            recordTimeValTv.setTypeface(AndroidUtilities.bold());
             recordTimeValTv.setTextColor(getAccentColor());
             timeTile.addView(recordTimeValTv);
 
             TextView timeLabel = new TextView(context);
-            timeLabel.setText(isRussian() ? "ВРЕМЕНИ ЗА ДЕНЬ" : "TIME IN DAY");
+            timeLabel.setText(isRu ? "ВРЕМЕНИ ЗА ДЕНЬ" : "TIME IN DAY");
             timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            timeLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            timeLabel.setTypeface(AndroidUtilities.bold());
             timeLabel.setTextColor(getTextSecondaryColor());
-            timeLabel.setPadding(0, AndroidUtilities.dp(2), 0, 0);
+            timeLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
             timeTile.addView(timeLabel);
 
             recordTimeDateTv = new TextView(context);
@@ -4680,69 +4524,60 @@ public static StatsStore getInstance(long accountKey) {
             recordTimeDateTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             timeTile.addView(recordTimeDateTv);
 
-            row.addView(timeTile, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            row.addView(timeTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            container.addView(row, LayoutHelper.createLinear(MP, WC));
 
-            card.addView(row, LayoutHelper.createLinear(MP, WC));
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildAllTimeCard(Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC));
+            boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "Общая статистика" : "All-Time Totals"));
 
-            TextView header = createCardHeader(context, isRussian() ? "ОБЩАЯ СТАТИСТИКА" : "ALL-TIME TOTALS");
-            card.addView(header);
+            LinearLayout container = createSectionContainer(context);
+            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
 
             // Col 1: Total Time
-            LinearLayout col1 = createStatColumn(context, isRussian() ? "Всего времени" : "Total Time");
+            LinearLayout col1 = createStatColumn(context, isRu ? "Всего времени" : "Total Time");
             totalTimeValTv = (TextView) col1.getChildAt(1);
-            row.addView(col1, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            totalTimeValTv.setTextColor(getAccentColor());
+            row.addView(col1, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             // Col 2: Total Tracks
-            LinearLayout col2 = createStatColumn(context, isRussian() ? "Всего треков" : "Total Tracks");
+            LinearLayout col2 = createStatColumn(context, isRu ? "Всего треков" : "Total Tracks");
             totalTracksValTv = (TextView) col2.getChildAt(1);
-            row.addView(col2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            totalTracksValTv.setTextColor(getAccentColor());
+            row.addView(col2, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             // Col 3: Active Days
-            LinearLayout col3 = createStatColumn(context, isRussian() ? "Дней с музыкой" : "Active Days");
+            LinearLayout col3 = createStatColumn(context, isRu ? "Дней с музыкой" : "Active Days");
             totalDaysValTv = (TextView) col3.getChildAt(1);
-            row.addView(col3, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+            totalDaysValTv.setTextColor(getAccentColor());
+            row.addView(col3, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
-            card.addView(row);
+            container.addView(row, LayoutHelper.createLinear(MP, WC));
+
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 0));
         }
 
         private void buildShareBannerCard(Context context, LinearLayout parent) {
-            LinearLayout card = createCardLayout(context);
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 12, 0, 12));
+            boolean isRu = isRussian();
+            parent.addView(createSectionHeader(context, isRu ? "Поделиться" : "Share"));
 
-            TextView header = createCardHeader(context, isRussian() ? "ПОДЕЛИТЬСЯ СТАТИСТИКОЙ" : "SHARE STATS");
-            card.addView(header);
+            LinearLayout container = createSectionContainer(context);
 
-            TextView desc = new TextView(context);
-            desc.setText(isRussian() ? "Создайте красивую картинку с вашим ударным режимом, топом песен или рекордами для друзей и историй." : "Create a stylish card with your streak, top tracks, or records to share with friends.");
-            desc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            desc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            desc.setPadding(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(12));
-            card.addView(desc);
-
-            TextView btn = new TextView(context);
-            btn.setText(isRussian() ? "Создать картинку статистики →" : "Create Share Card →");
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            btn.setTypeface(Typeface.DEFAULT_BOLD);
-            btn.setGravity(Gravity.CENTER);
-            btn.setTextColor(Color.WHITE);
-            btn.setBackground(createPillDrawable(Theme.getColor(Theme.key_featuredStickers_addButton), AndroidUtilities.dp(12)));
-            btn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
-            btn.setOnClickListener(new View.OnClickListener() {
+            LinearLayout shareCell = createSettingsCell(context, isRu ? "Создать карточку статистики" : "Create Share Card", "", true, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     presentFragment(new ShareStatsActivity());
                 }
             });
-            card.addView(btn);
+            container.addView(shareCell, LayoutHelper.createLinear(MP, WC));
+
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 16));
         }
 
         private LinearLayout createStatColumn(Context context, String label) {
@@ -5022,20 +4857,6 @@ public static StatsStore getInstance(long accountKey) {
                 cal.add(Calendar.DAY_OF_MONTH, 1);
             }
             container.addView(weekRow, LayoutHelper.createLinear(MP, WC));
-
-            // Status message
-            TextView statusTv = new TextView(context);
-            statusTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            statusTv.setGravity(Gravity.CENTER);
-            if (todayListened) {
-                statusTv.setText(isRu ? ("✓ Сегодня цель выполнена • " + formatTrackDuration(todaySeconds)) : ("✓ Today counted • " + formatTrackDuration(todaySeconds)));
-                statusTv.setTextColor(0xFF10B981);
-                statusTv.setTypeface(Typeface.DEFAULT_BOLD);
-            } else {
-                statusTv.setText(isRu ? "Послушайте музыку сегодня, чтобы продолжить стрик" : "Listen to music today to continue your streak");
-                statusTv.setTextColor(getTextSecondaryColor());
-            }
-            container.addView(statusTv, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 4));
         }
 
         public static String formatDateChip(String dateStr, boolean isRu) {
@@ -5081,7 +4902,7 @@ public static StatsStore getInstance(long accountKey) {
                 return;
             }
             if (showAllSongsBtn != null) {
-                showAllSongsBtn.setText(isRu ? "Полный список →" : "Full list →");
+                showAllSongsBtn.setText(isRu ? "Показать все" : "Show All");
                 showAllSongsBtn.setVisibility(totalCount > 5 ? View.VISIBLE : View.GONE);
             }
 
@@ -5125,7 +4946,7 @@ public static StatsStore getInstance(long accountKey) {
                 LinearLayout itemRow = new LinearLayout(context);
                 itemRow.setOrientation(LinearLayout.HORIZONTAL);
                 itemRow.setGravity(Gravity.CENTER_VERTICAL);
-                itemRow.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
+                itemRow.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
 
                 // Rank badge / cover placeholder
                 TextView rankTv = new TextView(context);
@@ -5205,7 +5026,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (i < topSongs.size() - 1) {
                     View divider = new View(context);
                     divider.setBackgroundColor(getDividerColor());
-                    topSongsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 46, 2, 0, 2));
+                    topSongsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 62, 2, 0, 2));
                 }
             }
         }
@@ -5251,7 +5072,7 @@ public static StatsStore getInstance(long accountKey) {
                 return;
             }
             if (showAllArtistsBtn != null) {
-                showAllArtistsBtn.setText(isRu ? "Полный список →" : "Full list →");
+                showAllArtistsBtn.setText(isRu ? "Показать всех" : "Show All");
                 showAllArtistsBtn.setVisibility(totalCount > 5 ? View.VISIBLE : View.GONE);
             }
 
@@ -5274,7 +5095,7 @@ public static StatsStore getInstance(long accountKey) {
                         ArtistItem a = artists.get(i);
                         View row = favoriteArtistsContainer.getChildAt(i * 2);
                         ArtistRowHolder holder = (ArtistRowHolder) row.getTag();
-                        holder.timeTv.setText(formatDuration(a.totalSeconds, isRu));
+                        holder.timeTv.setText(formatTrackDuration(a.totalSeconds));
                         holder.countTv.setText(formatArtistSub(a, isRu));
                         boolean isPlaying = isCurrentlyPlayingArtist(a.artist);
                         if (holder.nameTv != null) {
@@ -5292,7 +5113,7 @@ public static StatsStore getInstance(long accountKey) {
                 LinearLayout itemRow = new LinearLayout(context);
                 itemRow.setOrientation(LinearLayout.HORIZONTAL);
                 itemRow.setGravity(Gravity.CENTER_VERTICAL);
-                itemRow.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
+                itemRow.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
 
                 // Rank badge / cover placeholder
                 TextView rankTv = new TextView(context);
@@ -5348,7 +5169,7 @@ public static StatsStore getInstance(long accountKey) {
 
                 // Total listening time badge
                 TextView timeTv = new TextView(context);
-                timeTv.setText(formatDuration(a.totalSeconds, isRu));
+                timeTv.setText(formatTrackDuration(a.totalSeconds));
                 timeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                 timeTv.setTextColor(getAccentColor());
                 timeTv.setTypeface(Typeface.DEFAULT_BOLD);
@@ -5369,7 +5190,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (i < artists.size() - 1) {
                     View divider = new View(context);
                     divider.setBackgroundColor(getDividerColor());
-                    favoriteArtistsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 46, 2, 0, 2));
+                    favoriteArtistsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 62, 2, 0, 2));
                 }
             }
         }
@@ -5436,6 +5257,75 @@ public static StatsStore getInstance(long accountKey) {
             if (totalDaysValTv != null) {
                 totalDaysValTv.setText(String.valueOf(totDays));
             }
+        }
+
+        public static TextView createSectionHeader(Context context, String title) {
+            TextView tv = new TextView(context);
+            tv.setText(title != null ? title.toUpperCase(Locale.getDefault()) : "");
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            tv.setTypeface(AndroidUtilities.bold());
+            tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+            tv.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
+            return tv;
+        }
+
+        public static LinearLayout createSectionContainer(Context context) {
+            LinearLayout container = new LinearLayout(context);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getCardBgColor()));
+            container.setClipToOutline(true);
+            return container;
+        }
+
+        public static View createDivider(Context context, int leftMarginDp) {
+            View divider = new View(context);
+            divider.setBackgroundColor(getDividerColor());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MP, 1);
+            lp.leftMargin = AndroidUtilities.dp(leftMarginDp);
+            divider.setLayoutParams(lp);
+            return divider;
+        }
+
+        public static LinearLayout createSettingsCell(Context context, String title, String value, boolean hasArrow, View.OnClickListener onClick) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(AndroidUtilities.dp(50));
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(8), AndroidUtilities.dp(18), AndroidUtilities.dp(8));
+            if (onClick != null) {
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
+                row.setOnClickListener(onClick);
+            }
+
+            TextView titleTv = new TextView(context);
+            titleTv.setText(title);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            titleTv.setTextColor(getTextPrimaryColor());
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            if (!TextUtils.isEmpty(value)) {
+                TextView valTv = new TextView(context);
+                valTv.setText(value);
+                valTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                valTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
+                valTv.setTag("val");
+                row.addView(valTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
+            }
+
+            if (hasArrow) {
+                TextView arrowTv = new TextView(context);
+                arrowTv.setText("›");
+                arrowTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+                arrowTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                arrowTv.setPadding(AndroidUtilities.dp(6), 0, 0, AndroidUtilities.dp(2));
+                row.addView(arrowTv, LayoutHelper.createLinear(WC, WC));
+            }
+
+            return row;
         }
 
         public static TextView createCardHeader(Context context, String title) {
@@ -5786,8 +5676,12 @@ public static StatsStore getInstance(long accountKey) {
     }
 
     public static String formatTrackDuration(long sec) {
-        long m = sec / 60L;
+        long h = sec / 3600L;
+        long m = (sec % 3600L) / 60L;
         long s = sec % 60L;
+        if (h > 0) {
+            return String.format(Locale.US, "%02d:%02d:%02d", h, m, s);
+        }
         return String.format(Locale.US, "%02d:%02d", m, s);
     }
 
