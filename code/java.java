@@ -1396,10 +1396,12 @@ public static StatsStore getInstance(long accountKey) {
             Collections.sort(list, new Comparator<SongItem>() {
                 @Override
                 public int compare(SongItem o1, SongItem o2) {
-                    if (o2.listenTimeSec != o1.listenTimeSec) {
-                        return Long.compare(o2.listenTimeSec, o1.listenTimeSec);
+                    int c1 = Math.max(o1.playCount, o1.listenTimeSec >= 20 ? 1 : 0);
+                    int c2 = Math.max(o2.playCount, o2.listenTimeSec >= 20 ? 1 : 0);
+                    if (c2 != c1) {
+                        return Integer.compare(c2, c1);
                     }
-                    return Integer.compare(o2.playCount, o1.playCount);
+                    return Long.compare(o2.listenTimeSec, o1.listenTimeSec);
                 }
             });
             if (limit > 0 && list.size() > limit) {
@@ -2220,8 +2222,10 @@ public static StatsStore getInstance(long accountKey) {
             Collections.sort(list, new Comparator<SongItem>() { // from class: com.exteraplugins.music_stats.Main.StatsStore.SongSort
                 @Override
                 public int compare(SongItem a, SongItem b) {
-                    if (b.playCount != a.playCount) {
-                        return Integer.compare(b.playCount, a.playCount);
+                    int aCount = Math.max(a.playCount, a.listenTimeSec >= 20 ? 1 : 0);
+                    int bCount = Math.max(b.playCount, b.listenTimeSec >= 20 ? 1 : 0);
+                    if (bCount != aCount) {
+                        return Integer.compare(bCount, aCount);
                     }
                     return Long.compare(b.listenTimeSec, a.listenTimeSec);
                 }
@@ -2722,8 +2726,10 @@ public static StatsStore getInstance(long accountKey) {
             Collections.sort(list, new Comparator<SongItem>() { // from class: com.exteraplugins.music_stats.Main.DayData.1
                 @Override
                 public int compare(SongItem a, SongItem b) {
-                    if (b.playCount != a.playCount) {
-                        return Integer.compare(b.playCount, a.playCount);
+                    int aCount = Math.max(a.playCount, a.listenTimeSec >= 20 ? 1 : 0);
+                    int bCount = Math.max(b.playCount, b.listenTimeSec >= 20 ? 1 : 0);
+                    if (bCount != aCount) {
+                        return Integer.compare(bCount, aCount);
                     }
                     return Long.compare(b.listenTimeSec, a.listenTimeSec);
                 }
@@ -4929,13 +4935,15 @@ public static StatsStore getInstance(long accountKey) {
             topSongsContainer.removeAllViews();
             if (topSongs.isEmpty()) return;
 
-            long maxSec = 1;
+            int maxPlays = 1;
             for (SongItem s : topSongs) {
-                if (s.listenTimeSec > maxSec) maxSec = s.listenTimeSec;
+                int p = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
+                if (p > maxPlays) maxPlays = p;
             }
 
             for (int i = 0; i < topSongs.size(); i++) {
                 final SongItem s = topSongs.get(i);
+                final int plays = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
                 LinearLayout wrap = new LinearLayout(context);
                 wrap.setOrientation(LinearLayout.VERTICAL);
                 wrap.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
@@ -4968,7 +4976,11 @@ public static StatsStore getInstance(long accountKey) {
                 textCol.addView(titleTv);
 
                 TextView artistTv = new TextView(context);
-                artistTv.setText(s.artist);
+                String subText = s.artist;
+                if (plays > 0) {
+                    subText += " • " + plays + (isRu ? " прослуш." : " plays");
+                }
+                artistTv.setText(subText);
                 artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
                 artistTv.setTextColor(isPlaying ? 0xFF10B981 : getTextSecondaryColor());
                 artistTv.setSingleLine(true);
@@ -4989,7 +5001,7 @@ public static StatsStore getInstance(long accountKey) {
                 wrap.addView(itemRow, LayoutHelper.createLinear(MP, WC));
 
                 // Meter bar below
-                float share = Math.max(0.04f, Math.min(1.0f, (float) s.listenTimeSec / (float) maxSec));
+                float share = Math.max(0.04f, Math.min(1.0f, (float) plays / (float) maxPlays));
                 LinearLayout meter = new LinearLayout(context);
                 meter.setOrientation(LinearLayout.HORIZONTAL);
                 meter.setWeightSum(1.0f);
@@ -6341,7 +6353,12 @@ public static StatsStore getInstance(long accountKey) {
                             textCol.addView(titleTv);
 
                             TextView artistTv = new TextView(context);
-                            artistTv.setText(s.artist);
+                            int pCount = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
+                            String subStr = s.artist;
+                            if (pCount > 0) {
+                                subStr += " • " + pCount + (isRussian() ? " прослуш." : " plays");
+                            }
+                            artistTv.setText(subStr);
                             artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                             artistTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextSecondaryColor());
                             artistTv.setSingleLine(true);
