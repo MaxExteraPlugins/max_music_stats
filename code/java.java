@@ -152,8 +152,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.17";
-    public static final int VERSION_CODE = 47;
+    public static final String VERSION = "1.3.19";
+    public static final int VERSION_CODE = 49;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -2072,6 +2072,16 @@ public static StatsStore getInstance(long accountKey) {
                                     if (ourSong.trackDurationSec <= 0 && otherSong.trackDurationSec > 0) {
                                         ourSong.trackDurationSec = otherSong.trackDurationSec;
                                     }
+                                    if (ourSong.dialogId == 0L && otherSong.dialogId != 0L) {
+                                        ourSong.dialogId = otherSong.dialogId;
+                                        ourSong.messageId = otherSong.messageId;
+                                    }
+                                    if (TextUtils.isEmpty(ourSong.sourceId) && !TextUtils.isEmpty(otherSong.sourceId)) {
+                                        ourSong.sourceId = otherSong.sourceId;
+                                    }
+                                    if (TextUtils.isEmpty(ourSong.trackUrl) && !TextUtils.isEmpty(otherSong.trackUrl)) {
+                                        ourSong.trackUrl = otherSong.trackUrl;
+                                    }
                                 }
                             }
                         }
@@ -2389,20 +2399,24 @@ public static StatsStore getInstance(long accountKey) {
             return list;
         }
 
-        public void setTrackTelegramMessage(String dateStr, String title, String artist, long dialogId, int messageId) {
-            if (TextUtils.isEmpty(title)) return;
-            if (!isCollectionsEnabled()) return;
+        public boolean setTrackTelegramMessage(String dateStr, String title, String artist, long dialogId, int messageId) {
+            if (TextUtils.isEmpty(title)) return false;
+            if (!isCollectionsEnabled()) return false;
             synchronized (lock) {
                 DayData day = getOrCreateDay(dateStr);
                 String songKey = (artist != null ? artist.trim() : "") + " - " + title.trim();
                 SongItem song = day.songs.get(songKey);
                 if (song != null) {
-                    song.dialogId = dialogId;
-                    song.messageId = messageId;
-                    song.trackUrl = "tg:" + dialogId + ":" + messageId;
-                    isDirty = true;
+                    if (song.dialogId != dialogId || song.messageId != messageId || TextUtils.isEmpty(song.trackUrl)) {
+                        song.dialogId = dialogId;
+                        song.messageId = messageId;
+                        song.trackUrl = "tg:" + dialogId + ":" + messageId;
+                        isDirty = true;
+                    }
+                    return true;
                 }
             }
+            return false;
         }
 
         public SongItem findSongWithTelegramMessage(String title, String artist) {
@@ -2994,6 +3008,7 @@ public static StatsStore getInstance(long accountKey) {
                                     s.dialogId = sObj.optLong("dialog_id", 0L);
                                     s.messageId = sObj.optInt("message_id", 0);
                                     s.sourceId = sObj.optString("source_id", "");
+                                    s.trackUrl = sObj.optString("track_url", "");
                                     String songKey = (s.artist != null ? s.artist.trim() : "") + " - " + (s.title != null ? s.title.trim() : "");
                                     d.songs.put(songKey, s);
                                 }
@@ -3152,6 +3167,9 @@ public static StatsStore getInstance(long accountKey) {
         private String currentTitle = "";
         private String currentArtist = "";
         private long currentDurationSec = 0;
+        private long currentDialogId = 0L;
+        private int currentMessageId = 0;
+        private boolean currentMsgLinked = false;
 
         private final Runnable tickRunnable = new Runnable() { // from class: com.exteraplugins.music_stats.Main.StatsTracker.1
             @Override
@@ -3209,6 +3227,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (accumulatedListeningMs >= 500L) {
                     String todayStr = getTodayDateStr();
                     StatsStore.getInstance(currentAccountKey).addListeningTime(todayStr, 1L, currentTitle, currentArtist, currentDurationSec);
+                    ensureCurrentTrackLinked(todayStr);
                 }
                 accumulatedListeningMs = 0;
             }
@@ -3222,8 +3241,11 @@ public static StatsStore getInstance(long accountKey) {
             currentArtist = artist;
             currentDurationSec = (long) mo.getDuration();
             currentAccountKey = getAccountKeyFor(mo.currentAccount);
-            if (mo.getDialogId() != 0L && mo.getId() != 0) {
-                StatsStore.getInstance(currentAccountKey).setTrackTelegramMessage(getTodayDateStr(), title, artist, mo.getDialogId(), mo.getId());
+            currentDialogId = mo.getDialogId();
+            currentMessageId = mo.getId();
+            currentMsgLinked = false;
+            if (currentDialogId != 0L && currentMessageId != 0) {
+                currentMsgLinked = StatsStore.getInstance(currentAccountKey).setTrackTelegramMessage(getTodayDateStr(), title, artist, currentDialogId, currentMessageId);
             }
 
             handler.removeCallbacks(tickRunnable);
@@ -3236,6 +3258,7 @@ public static StatsStore getInstance(long accountKey) {
             if (accumulatedListeningMs >= 500L) {
                 String today = getTodayDateStr();
                 StatsStore.getInstance(currentAccountKey).addListeningTime(today, 1L, currentTitle, currentArtist, currentDurationSec);
+                ensureCurrentTrackLinked(today);
             }
             accumulatedListeningMs = 0;
             isPlaying = false;
@@ -3249,6 +3272,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (accumulatedListeningMs >= 500L) {
                     String today = getTodayDateStr();
                     StatsStore.getInstance(currentAccountKey).addListeningTime(today, 1L, currentTitle, currentArtist, currentDurationSec);
+                    ensureCurrentTrackLinked(today);
                 }
                 accumulatedListeningMs = 0;
                 isPlaying = false;
@@ -3257,6 +3281,9 @@ public static StatsStore getInstance(long accountKey) {
             currentKey = "";
             currentTitle = "";
             currentArtist = "";
+            currentDialogId = 0L;
+            currentMessageId = 0;
+            currentMsgLinked = false;
         }
 
         public synchronized void flushActiveTimeToStore() {
@@ -3292,6 +3319,7 @@ public static StatsStore getInstance(long accountKey) {
                 accumulatedListeningMs -= deltaSec * 1000L;
                 String today = getTodayDateStr();
                 StatsStore.getInstance(currentAccountKey).addListeningTime(today, deltaSec, currentTitle, currentArtist, currentDurationSec);
+                ensureCurrentTrackLinked(today);
             }
 
             currentTrackElapsedMs += effectiveDelta;
@@ -3304,7 +3332,14 @@ public static StatsStore getInstance(long accountKey) {
                 currentTrackCounted = true;
                 String today = getTodayDateStr();
                 StatsStore.getInstance(currentAccountKey).recordTrackPlayed(today, currentTitle, currentArtist, currentDurationSec);
+                ensureCurrentTrackLinked(today);
                 checkStreakMilestoneNotification();
+            }
+        }
+
+        private void ensureCurrentTrackLinked(String dateStr) {
+            if (!currentMsgLinked && currentDialogId != 0L && currentMessageId != 0 && !TextUtils.isEmpty(currentTitle)) {
+                currentMsgLinked = StatsStore.getInstance(currentAccountKey).setTrackTelegramMessage(dateStr, currentTitle, currentArtist, currentDialogId, currentMessageId);
             }
         }
 
@@ -3517,24 +3552,41 @@ public static StatsStore getInstance(long accountKey) {
             return Theme.getColor(Theme.key_featuredStickers_addButton);
         }
 
+        private static int blendColors(int base, int overlay, float ratio) {
+            float inv = 1.0f - ratio;
+            int r = Math.round(Color.red(base) * inv + Color.red(overlay) * ratio);
+            int g = Math.round(Color.green(base) * inv + Color.green(overlay) * ratio);
+            int b = Math.round(Color.blue(base) * inv + Color.blue(overlay) * ratio);
+            return Color.rgb(Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b)));
+        }
+
         public static int getTabBgColor() {
             SharedPreferences prefs = getTabPreferences();
             int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK) return 0xFF000000;
-            if (mode == THEME_CONTRAST_LIGHT) return 0xFFF0F2F5;
-            return Theme.getColor(Theme.key_windowBackgroundGray);
+            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF151E27;
+            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFF0F2F5;
+            int page = Theme.getColor(Theme.key_windowBackgroundGray);
+            if (page == 0) page = Theme.getColor(Theme.key_windowBackgroundWhite);
+            if (Theme.isCurrentThemeDark() && AndroidUtilities.computePerceivedBrightness(page) < 0.03f) {
+                int card = Theme.getColor(Theme.key_windowBackgroundWhite);
+                if (card != 0 && AndroidUtilities.computePerceivedBrightness(card) >= 0.04f) {
+                    return blendColors(page, card, 0.35f);
+                }
+                return 0xFF151E27;
+            }
+            return page;
         }
 
         public static int getCardBgColor() {
             SharedPreferences prefs = getTabPreferences();
             int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK) return 0xFF161618;
-            if (mode == THEME_CONTRAST_LIGHT) return 0xFFFFFFFF;
-            int page = Theme.getColor(Theme.key_windowBackgroundGray);
+            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF1D2733;
+            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFFFFFFF;
+            int page = getTabBgColor();
             int card = Theme.getColor(Theme.key_windowBackgroundWhite);
-            if (Math.abs(AndroidUtilities.computePerceivedBrightness(card) - AndroidUtilities.computePerceivedBrightness(page)) < 0.04f) {
+            if (Math.abs(AndroidUtilities.computePerceivedBrightness(card) - AndroidUtilities.computePerceivedBrightness(page)) < 0.025f) {
                 if (AndroidUtilities.computePerceivedBrightness(page) < 0.5f) {
-                    return 0xFF1C1C1E;
+                    return blendColors(page, 0xFFFFFFFF, 0.06f);
                 } else {
                     return 0xFFFFFFFF;
                 }
@@ -3549,29 +3601,30 @@ public static StatsStore getInstance(long accountKey) {
         public static int getTileBgColor() {
             SharedPreferences prefs = getTabPreferences();
             int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK) return 0xFF242426;
-            if (mode == THEME_CONTRAST_LIGHT) return 0xFFF4F5F7;
+            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF263240;
+            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFF4F5F7;
             int card = getCardBgColor();
             if (AndroidUtilities.computePerceivedBrightness(card) < 0.5f) {
-                return 0xFF242426;
+                return blendColors(card, 0xFFFFFFFF, 0.07f);
             } else {
-                return 0xFFF4F5F7;
+                int gray = Theme.getColor(Theme.key_windowBackgroundGray);
+                return gray != 0 ? blendColors(card, gray, 0.7f) : 0xFFF4F5F7;
             }
         }
 
         public static int getTextPrimaryColor() {
             SharedPreferences prefs = getTabPreferences();
             int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK) return 0xFFFFFFFF;
-            if (mode == THEME_CONTRAST_LIGHT) return 0xFF000000;
+            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFFFFFFFF;
+            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFF000000;
             return Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         }
 
         public static int getTextSecondaryColor() {
             SharedPreferences prefs = getTabPreferences();
             int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK) return 0xFFA0A0A0;
-            if (mode == THEME_CONTRAST_LIGHT) return 0xFF6B7280;
+            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF8B9BA8;
+            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFF6B7280;
             return Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
         }
 
@@ -3733,7 +3786,7 @@ public static StatsStore getInstance(long accountKey) {
 
         private static final int COLLECTION_WEEKLY = 0;
         private static final int COLLECTION_PAST = 1;
-        private android.widget.Switch colSwitch;
+        private org.telegram.ui.Components.Switch colSwitch;
         private TextView colDescTv;
         private LinearLayout colTilesContainer;
         private TextView weeklyCountTv;
@@ -4064,10 +4117,26 @@ public static StatsStore getInstance(long accountKey) {
                         isDark = Theme.isCurrentThemeDark();
                     }
 
-                    int dialogBg = isDark ? 0xFF1C1C1E : 0xFFFFFFFF;
-                    int titleCol = isDark ? 0xFFFFFFFF : 0xFF000000;
-                    int subCol = isDark ? 0xFFA0A0A0 : 0xFF707579;
-                    int tileBg = isDark ? 0xFF242426 : 0xFFF0F2F5;
+                    int dialogBg;
+                    int titleCol;
+                    int subCol;
+                    int tileBg;
+                    if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) {
+                        dialogBg = 0xFF1D2733;
+                        titleCol = 0xFFFFFFFF;
+                        subCol = 0xFF8B9BA8;
+                        tileBg = 0xFF263240;
+                    } else if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) {
+                        dialogBg = 0xFFFFFFFF;
+                        titleCol = 0xFF000000;
+                        subCol = 0xFF707579;
+                        tileBg = 0xFFF0F2F5;
+                    } else {
+                        dialogBg = Theme.getColor(Theme.key_windowBackgroundWhite);
+                        titleCol = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+                        subCol = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+                        tileBg = isDark ? blendColors(dialogBg, 0xFFFFFFFF, 0.07f) : 0xFFF0F2F5;
+                    }
                     int acc = getAccentColor();
 
                     card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), dialogBg));
@@ -4820,9 +4889,10 @@ public static StatsStore getInstance(long accountKey) {
             titleTv.setTextColor(getTextPrimaryColor());
             headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
-            colSwitch = new android.widget.Switch(context);
-            colSwitch.setChecked(StatsStore.isCollectionsEnabled());
-            headerRow.addView(colSwitch, LayoutHelper.createLinear(WC, WC));
+            colSwitch = new org.telegram.ui.Components.Switch(context);
+            colSwitch.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
+            colSwitch.setChecked(StatsStore.isCollectionsEnabled(), false);
+            headerRow.addView(colSwitch, LayoutHelper.createLinear(37, 20));
 
             headerRow.setClickable(true);
             headerRow.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
@@ -4830,18 +4900,9 @@ public static StatsStore getInstance(long accountKey) {
                 @Override
                 public void onClick(View v) {
                     boolean next = !colSwitch.isChecked();
-                    colSwitch.setChecked(next);
+                    colSwitch.setChecked(next, true);
                     StatsStore.setCollectionsEnabled(next);
                     updateCollectionsCard();
-                }
-            });
-            colSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                    if (StatsStore.isCollectionsEnabled() != isChecked) {
-                        StatsStore.setCollectionsEnabled(isChecked);
-                        updateCollectionsCard();
-                    }
                 }
             });
             container.addView(headerRow, LayoutHelper.createLinear(MP, WC));
@@ -4954,7 +5015,7 @@ public static StatsStore getInstance(long accountKey) {
             boolean enabled = StatsStore.isCollectionsEnabled();
 
             if (colSwitch != null && colSwitch.isChecked() != enabled) {
-                colSwitch.setChecked(enabled);
+                colSwitch.setChecked(enabled, false);
             }
 
             if (!enabled) {

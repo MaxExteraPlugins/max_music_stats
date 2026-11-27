@@ -55,7 +55,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.3.20"
+__version__ = "1.3.22"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
@@ -2390,7 +2390,8 @@ class MusicStats(BasePlugin):
                                             "title": t["title"],
                                             "artist": t["artist"],
                                             "duration": t["duration_sec"],
-                                            "date": t["date"]
+                                            "date": t["date"],
+                                            "track_url": f"https://open.spotify.com/track/{t['id']}" if t.get("id") else ""
                                         })
                                         plugin._ym_synced_ids.add(tid)
                                 if all_new:
@@ -2421,6 +2422,7 @@ class MusicStats(BasePlugin):
                                         "title": t["title"],
                                         "artist": t["artist"],
                                         "duration": t["duration"],
+                                        "track_url": f"https://music.youtube.com/watch?v={t['video_id']}" if t.get("video_id") else "",
                                     })
                                 if new_tracks:
                                     plugin.dex.call("pyImportYmTracks", json.dumps(new_tracks))
@@ -3770,7 +3772,8 @@ class MusicStats(BasePlugin):
                             "title": t["title"],
                             "artist": t["artist"],
                             "duration": t["duration_sec"],
-                            "date": t["date"]
+                            "date": t["date"],
+                            "track_url": f"https://open.spotify.com/track/{t['id']}" if t.get("id") else ""
                         })
                         plugin._ym_synced_ids.add(tid)
                         total_added += 1
@@ -3835,7 +3838,8 @@ class MusicStats(BasePlugin):
                             "title": t["title"],
                             "artist": t["artist"],
                             "duration": t["duration_sec"],
-                            "date": t["date"]
+                            "date": t["date"],
+                            "track_url": f"https://open.spotify.com/track/{t['id']}" if t.get("id") else ""
                         })
                         plugin._ym_synced_ids.add(tid)
                 if all_new_tracks:
@@ -4967,6 +4971,7 @@ class MusicStats(BasePlugin):
                             "title": t["title"],
                             "artist": t["artist"],
                             "duration": t["duration"],
+                            "track_url": f"https://music.youtube.com/watch?v={t['video_id']}" if t.get("video_id") else "",
                         })
 
                     if len(batch) >= batch_size or (i + 1 == total_tracks_count and batch):
@@ -5336,6 +5341,7 @@ class MusicStats(BasePlugin):
                             "title": t["title"],
                             "artist": t["artist"],
                             "duration": t["duration"],
+                            "track_url": f"https://music.youtube.com/watch?v={t['video_id']}" if t.get("video_id") else "",
                         })
                     if new_tracks:
                         plugin.dex.call("pyImportYmTracks", json.dumps(new_tracks))
