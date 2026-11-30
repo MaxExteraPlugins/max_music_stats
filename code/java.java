@@ -61,6 +61,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.content.res.ColorStateList;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -78,7 +79,9 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.browser.Browser;
 import java.net.URL;
 import java.net.HttpURLConnection;
@@ -152,8 +155,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.19";
-    public static final int VERSION_CODE = 49;
+    public static final String VERSION = "1.3.23";
+    public static final int VERSION_CODE = 53;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -2495,10 +2498,10 @@ public static StatsStore getInstance(long accountKey) {
             for (DayData d : days) {
                 if (d.songs == null) continue;
                 for (SongItem s : d.songs.values()) {
-                    if (!s.hasPlayableLink()) {
+                    if (TextUtils.isEmpty(s.title)) {
                         continue;
                     }
-                    String songKey = (s.artist != null ? s.artist.trim() : "") + " - " + (s.title != null ? s.title.trim() : "");
+                    String songKey = ((s.artist != null ? s.artist.trim() : "") + " - " + (s.title != null ? s.title.trim() : "")).toLowerCase(Locale.US);
                     SongItem agg = map.get(songKey);
                     if (agg == null) {
                         agg = new SongItem(s.title, s.artist, s.trackDurationSec);
@@ -2527,7 +2530,7 @@ public static StatsStore getInstance(long accountKey) {
             }
             List<SongItem> list = new ArrayList<SongItem>();
             for (SongItem s : map.values()) {
-                if (s.playCount > 0 || s.listenTimeSec >= 20) {
+                if (s.playCount >= 2 || s.listenTimeSec >= 240) {
                     list.add(s);
                 }
             }
@@ -2577,7 +2580,7 @@ public static StatsStore getInstance(long accountKey) {
                     DayData d = entry.getValue();
                     if (d.songs == null) continue;
                     for (SongItem s : d.songs.values()) {
-                        if (!s.hasPlayableLink()) {
+                        if (TextUtils.isEmpty(s.title)) {
                             continue;
                         }
                         String songKey = (s.artist != null ? s.artist.trim() : "") + " - " + (s.title != null ? s.title.trim() : "");
@@ -2614,15 +2617,8 @@ public static StatsStore getInstance(long accountKey) {
 
             List<SongItem> list = new ArrayList<SongItem>();
             for (SongItem s : pastMap.values()) {
-                if (s.playCount >= 2 || s.listenTimeSec >= 120) {
+                if (s.playCount >= 2 || s.listenTimeSec >= 180) {
                     list.add(s);
-                }
-            }
-            if (list.size() < 3) {
-                for (SongItem s : pastMap.values()) {
-                    if (!list.contains(s) && (s.playCount > 0 || s.listenTimeSec >= 30)) {
-                        list.add(s);
-                    }
                 }
             }
 
@@ -5025,8 +5021,8 @@ public static StatsStore getInstance(long accountKey) {
                 colTilesContainer.setVisibility(View.GONE);
             } else {
                 colDescTv.setText(isRu
-                    ? "Персональные плейлисты из треков с сохранёнными ссылками"
-                    : "Personal playlists from tracks with saved links");
+                    ? "Персональные плейлисты из вашей истории прослушивания"
+                    : "Personal playlists from your listening history");
                 colTilesContainer.setVisibility(View.VISIBLE);
 
                 List<SongItem> wList = StatsStore.getInstance().getWeeklyFavorites(50);
@@ -6331,40 +6327,359 @@ public static StatsStore getInstance(long accountKey) {
     }
 
     public static boolean playLocalAudioFile(File file, String title, String artist, long durationSec) {
-        try {
+        return CollectionPlayer.sendAndPlayInSavedMessages(file, title, artist, durationSec);
+    }
+
+    public static class CollectionPlayer {
+        private static final List<SongItem> queue = new ArrayList<SongItem>();
+        private static int currentIndex = -1;
+        private static int activeCollectionType = -1;
+        private static boolean autoPlayNext = true;
+        private static boolean shuffleMode = false;
+
+        private static int activeSavedAccount = -1;
+        private static long activeSavedDialogId = 0L;
+        private static int activeSavedMsgId = 0;
+        private static String pendingAttachPath = null;
+        private static long pendingSentAtMs = 0L;
+        private static final Set<Integer> pendingDeleteLocalIds = new HashSet<Integer>();
+        private static float lastObservedProgress = 0f;
+        private static boolean ignoreNextReset = false;
+        private static int observedAccount = -1;
+
+        private static final NotificationCenter.NotificationCenterDelegate ncDelegate = new NotificationCenter.NotificationCenterDelegate() {
+            @Override
+            public void didReceivedNotification(int id, int account, Object... args) {
+                if (id == NotificationCenter.didReceiveNewMessages) {
+                    if (args != null && args.length >= 2 && args[0] instanceof Long && args[1] instanceof ArrayList) {
+                        long did = (Long) args[0];
+                        if (did == activeSavedDialogId && pendingAttachPath != null) {
+                            @SuppressWarnings("unchecked")
+                            ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[1];
+                            long now = System.currentTimeMillis();
+                            for (int i = arr.size() - 1; i >= 0; i--) {
+                                MessageObject m = arr.get(i);
+                                if (m == null || m.messageOwner == null) continue;
+                                boolean pathMatch = pendingAttachPath.equals(m.messageOwner.attachPath);
+                                boolean recentMusic = m.isMusic() && m.messageOwner.out && (now - pendingSentAtMs < 15000L);
+                                if (pathMatch || recentMusic) {
+                                    pendingAttachPath = null;
+                                    activeSavedMsgId = m.getId();
+                                    lastObservedProgress = 0f;
+                                    ignoreNextReset = false;
+                                    MediaController.getInstance().playMessage(m);
+                                    notifyPlayerUiChanged();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } else if (id == NotificationCenter.messageReceivedByServer) {
+                    if (args != null && args.length >= 2 && args[0] instanceof Integer && args[1] instanceof Integer) {
+                        int oldId = (Integer) args[0];
+                        int newId = (Integer) args[1];
+                        if (oldId == activeSavedMsgId && newId != 0) {
+                            activeSavedMsgId = newId;
+                        }
+                        if (pendingDeleteLocalIds.remove(oldId) && newId != 0) {
+                            deleteSavedMessageById(activeSavedAccount >= 0 ? activeSavedAccount : account, activeSavedDialogId, newId);
+                        }
+                    }
+                } else if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+                    if (args != null && args.length >= 2 && args[0] instanceof Integer && args[1] instanceof Float) {
+                        int msgId = (Integer) args[0];
+                        float prog = (Float) args[1];
+                        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                        if ((activeSavedMsgId != 0 && msgId == activeSavedMsgId) || (playing != null && playing.getId() == msgId && isCurrentQueueSong(playing))) {
+                            lastObservedProgress = prog;
+                        }
+                    }
+                } else if (id == NotificationCenter.messagePlayingDidReset) {
+                    if (args != null && args.length >= 1 && args[0] instanceof Integer) {
+                        int msgId = (Integer) args[0];
+                        boolean wasActiveSaved = (activeSavedMsgId != 0 && msgId == activeSavedMsgId);
+                        if (wasActiveSaved) {
+                            deleteActiveSavedMessage();
+                        }
+                        boolean shouldAdvance = !ignoreNextReset && autoPlayNext && lastObservedProgress >= 0.88f && !queue.isEmpty() && currentIndex >= 0;
+                        ignoreNextReset = false;
+                        lastObservedProgress = 0f;
+                        if (shouldAdvance) {
+                            AndroidUtilities.runOnUIThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    playNext(ApplicationLoader.applicationContext);
+                                }
+                            });
+                        } else {
+                            notifyPlayerUiChanged();
+                        }
+                    }
+                } else if (id == NotificationCenter.messagePlayingPlayStateChanged) {
+                    notifyPlayerUiChanged();
+                }
+            }
+        };
+
+        private static boolean isCurrentQueueSong(MessageObject mo) {
+            if (mo == null || currentIndex < 0 || currentIndex >= queue.size()) return false;
+            SongItem s = queue.get(currentIndex);
+            if (s == null || TextUtils.isEmpty(s.title)) return false;
+            String t = mo.getMusicTitle();
+            return t != null && t.trim().equalsIgnoreCase(s.title.trim());
+        }
+
+        private static void ensureObserver(final int account) {
+            if (observedAccount == account) return;
+            if (observedAccount >= 0) {
+                try {
+                    NotificationCenter prev = NotificationCenter.getInstance(observedAccount);
+                    prev.removeObserver(ncDelegate, NotificationCenter.didReceiveNewMessages);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messageReceivedByServer);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingProgressDidChanged);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingDidReset);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingPlayStateChanged);
+                } catch (Throwable ignored) {}
+            }
+            observedAccount = account;
+            try {
+                NotificationCenter nc = NotificationCenter.getInstance(account);
+                nc.addObserver(ncDelegate, NotificationCenter.didReceiveNewMessages);
+                nc.addObserver(ncDelegate, NotificationCenter.messageReceivedByServer);
+                nc.addObserver(ncDelegate, NotificationCenter.messagePlayingProgressDidChanged);
+                nc.addObserver(ncDelegate, NotificationCenter.messagePlayingDidReset);
+                nc.addObserver(ncDelegate, NotificationCenter.messagePlayingPlayStateChanged);
+            } catch (Throwable ignored) {}
+        }
+
+        private static void deleteSavedMessageById(int account, long dialogId, int msgId) {
+            if (msgId == 0 || dialogId == 0L) return;
+            if (msgId < 0) {
+                pendingDeleteLocalIds.add(msgId);
+                return;
+            }
+            try {
+                ArrayList<Integer> ids = new ArrayList<Integer>();
+                ids.add(msgId);
+                MessagesController.getInstance(account).deleteMessages(ids, null, null, dialogId, 0, true, 0);
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+        }
+
+        public static void deleteActiveSavedMessage() {
+            if (activeSavedMsgId != 0 && activeSavedDialogId != 0L && activeSavedAccount >= 0) {
+                int idToDelete = activeSavedMsgId;
+                activeSavedMsgId = 0;
+                deleteSavedMessageById(activeSavedAccount, activeSavedDialogId, idToDelete);
+            }
+        }
+
+        public static boolean sendAndPlayInSavedMessages(final File file, final String title, final String artist, final long durationSec) {
             if (file == null || !file.exists() || file.length() < 1000) return false;
-            int account = UserConfig.selectedAccount;
+            try {
+                final int account = UserConfig.selectedAccount;
+                final long savedDialogId = UserConfig.getInstance(account).getClientUserId();
+                if (savedDialogId == 0L) return false;
 
-            TLRPC.TL_message msg = new TLRPC.TL_message();
-            msg.id = (int) (System.currentTimeMillis() % 1000000000L);
-            msg.dialog_id = UserConfig.getInstance(account).getClientUserId();
-            msg.date = (int) (System.currentTimeMillis() / 1000L);
-            msg.message = "";
+                AndroidUtilities.runOnUIThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            ensureObserver(account);
+                            if (activeSavedMsgId != 0) {
+                                ignoreNextReset = true;
+                                deleteActiveSavedMessage();
+                            }
 
-            TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
-            TLRPC.TL_document doc = new TLRPC.TL_document();
-            doc.id = (long) msg.id;
-            doc.mime_type = "audio/mpeg";
-            doc.size = file.length();
-            doc.dc_id = 1;
+                            TLRPC.TL_message msg = new TLRPC.TL_message();
+                            msg.id = -(int) ((System.currentTimeMillis() % 1000000L) + 1);
+                            msg.dialog_id = savedDialogId;
+                            msg.peer_id = new TLRPC.TL_peerUser();
+                            msg.peer_id.user_id = savedDialogId;
+                            msg.from_id = new TLRPC.TL_peerUser();
+                            msg.from_id.user_id = savedDialogId;
+                            msg.date = (int) (System.currentTimeMillis() / 1000L);
+                            msg.out = true;
+                            msg.message = "";
 
-            TLRPC.TL_documentAttributeAudio attr = new TLRPC.TL_documentAttributeAudio();
-            attr.title = !TextUtils.isEmpty(title) ? title : "Track";
-            attr.performer = !TextUtils.isEmpty(artist) ? artist : "Artist";
-            attr.duration = (int) Math.max(1, durationSec);
-            doc.attributes.add(attr);
+                            TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
+                            TLRPC.TL_document doc = new TLRPC.TL_document();
+                            doc.id = 0L;
+                            doc.mime_type = "audio/mpeg";
+                            doc.size = file.length();
+                            doc.dc_id = 1;
 
-            media.document = doc;
-            msg.media = media;
-            msg.attachPath = file.getAbsolutePath();
+                            TLRPC.TL_documentAttributeAudio attr = new TLRPC.TL_documentAttributeAudio();
+                            attr.title = !TextUtils.isEmpty(title) ? title : "Track";
+                            attr.performer = !TextUtils.isEmpty(artist) ? artist : "Artist";
+                            attr.duration = (int) Math.max(1, durationSec);
+                            doc.attributes.add(attr);
 
-            MessageObject mo = new MessageObject(account, msg, false, false);
-            mo.mediaExists = true;
+                            TLRPC.TL_documentAttributeFilename fnAttr = new TLRPC.TL_documentAttributeFilename();
+                            fnAttr.file_name = file.getName();
+                            doc.attributes.add(fnAttr);
 
-            return MediaController.getInstance().playMessage(mo);
-        } catch (Throwable t) {
-            FileLog.e(t);
-            return false;
+                            media.document = doc;
+                            msg.media = media;
+                            msg.attachPath = file.getAbsolutePath();
+
+                            MessageObject mo = new MessageObject(account, msg, false, false);
+                            ArrayList<MessageObject> list = new ArrayList<MessageObject>();
+                            list.add(mo);
+
+                            pendingAttachPath = file.getAbsolutePath();
+                            pendingSentAtMs = System.currentTimeMillis();
+                            activeSavedAccount = account;
+                            activeSavedDialogId = savedDialogId;
+
+                            AccountInstance ai = AccountInstance.getInstance(account);
+                            Method bestMethod = null;
+                            for (Method m : SendMessagesHelper.class.getMethods()) {
+                                if ("prepareSendingAudioDocuments".equals(m.getName())) {
+                                    Class<?>[] types = m.getParameterTypes();
+                                    if (types.length >= 15 && types[0] == AccountInstance.class && types[1] == ArrayList.class) {
+                                        if (bestMethod == null || types.length < bestMethod.getParameterTypes().length) {
+                                            bestMethod = m;
+                                        }
+                                    }
+                                }
+                            }
+                            if (bestMethod != null) {
+                                Class<?>[] types = bestMethod.getParameterTypes();
+                                Object[] args = new Object[types.length];
+                                args[0] = ai;
+                                args[1] = list;
+                                int longIdx = 0;
+                                for (int i = 2; i < types.length; i++) {
+                                    if (types[i] == CharSequence.class) {
+                                        args[i] = "";
+                                    } else if (types[i] == long.class) {
+                                        args[i] = (longIdx == 0) ? savedDialogId : 0L;
+                                        longIdx++;
+                                    } else if (types[i] == boolean.class) {
+                                        args[i] = false;
+                                    } else if (types[i] == int.class) {
+                                        args[i] = 0;
+                                    } else {
+                                        args[i] = null;
+                                    }
+                                }
+                                bestMethod.invoke(null, args);
+                            }
+                        } catch (Throwable t) {
+                            FileLog.e(t);
+                        }
+                    }
+                });
+                return true;
+            } catch (Throwable t) {
+                FileLog.e(t);
+                return false;
+            }
+        }
+
+        public static void setQueue(List<SongItem> songs, int collectionType) {
+            queue.clear();
+            if (songs != null) {
+                queue.addAll(songs);
+            }
+            activeCollectionType = collectionType;
+            if (currentIndex >= queue.size()) {
+                currentIndex = queue.isEmpty() ? -1 : 0;
+            }
+        }
+
+        public static void playQueueAt(List<SongItem> songs, int index, int collectionType, Context context) {
+            if (songs == null || songs.isEmpty()) return;
+            setQueue(songs, collectionType);
+            if (index < 0 || index >= queue.size()) index = 0;
+            currentIndex = index;
+            ensureObserver(UserConfig.selectedAccount);
+            ignoreNextReset = (MediaController.getInstance().getPlayingMessageObject() != null);
+            lastObservedProgress = 0f;
+            playOrHandleTrack(queue.get(currentIndex), context != null ? context : ApplicationLoader.applicationContext);
+            notifyPlayerUiChanged();
+        }
+
+        public static void playNext(Context context) {
+            if (queue.isEmpty()) return;
+            if (shuffleMode && queue.size() > 1) {
+                int nextIdx = new java.util.Random().nextInt(queue.size());
+                if (nextIdx == currentIndex) {
+                    nextIdx = (currentIndex + 1) % queue.size();
+                }
+                currentIndex = nextIdx;
+            } else {
+                currentIndex = (currentIndex + 1) % queue.size();
+            }
+            ensureObserver(UserConfig.selectedAccount);
+            ignoreNextReset = (MediaController.getInstance().getPlayingMessageObject() != null);
+            lastObservedProgress = 0f;
+            playOrHandleTrack(queue.get(currentIndex), context != null ? context : ApplicationLoader.applicationContext);
+            notifyPlayerUiChanged();
+        }
+
+        public static void playPrev(Context context) {
+            if (queue.isEmpty()) return;
+            if (currentIndex <= 0) {
+                currentIndex = queue.size() - 1;
+            } else {
+                currentIndex--;
+            }
+            ensureObserver(UserConfig.selectedAccount);
+            ignoreNextReset = (MediaController.getInstance().getPlayingMessageObject() != null);
+            lastObservedProgress = 0f;
+            playOrHandleTrack(queue.get(currentIndex), context != null ? context : ApplicationLoader.applicationContext);
+            notifyPlayerUiChanged();
+        }
+
+        public static void togglePlayPause(List<SongItem> fallbackSongs, int collectionType, Context context) {
+            MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+            if (playing != null && (isCurrentQueueSong(playing) || (activeSavedMsgId != 0 && playing.getId() == activeSavedMsgId))) {
+                if (MediaController.getInstance().isMessagePaused()) {
+                    MediaController.getInstance().playMessage(playing);
+                } else {
+                    MediaController.getInstance().pauseMessage(playing);
+                }
+                notifyPlayerUiChanged();
+                return;
+            }
+            if (queue.isEmpty() && fallbackSongs != null && !fallbackSongs.isEmpty()) {
+                int startIdx = shuffleMode ? new java.util.Random().nextInt(fallbackSongs.size()) : 0;
+                playQueueAt(fallbackSongs, startIdx, collectionType, context);
+            } else if (!queue.isEmpty()) {
+                int idx = currentIndex >= 0 && currentIndex < queue.size() ? currentIndex : 0;
+                playQueueAt(queue, idx, activeCollectionType >= 0 ? activeCollectionType : collectionType, context);
+            }
+        }
+
+        public static SongItem getCurrentSong() {
+            if (currentIndex >= 0 && currentIndex < queue.size()) {
+                return queue.get(currentIndex);
+            }
+            return null;
+        }
+
+        public static int getCurrentIndex() { return currentIndex; }
+        public static int getQueueSize() { return queue.size(); }
+        public static boolean isAutoPlayNext() { return autoPlayNext; }
+        public static void toggleAutoPlayNext() { autoPlayNext = !autoPlayNext; notifyPlayerUiChanged(); }
+        public static boolean isShuffleMode() { return shuffleMode; }
+        public static void toggleShuffleMode() { shuffleMode = !shuffleMode; notifyPlayerUiChanged(); }
+
+        private static void notifyPlayerUiChanged() {
+            AndroidUtilities.runOnUIThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (FullCollectionActivity.currentRef != null) {
+                        FullCollectionActivity act = FullCollectionActivity.currentRef.get();
+                        if (act != null && act.updateListRunnable != null) {
+                            act.updateListRunnable.run();
+                        }
+                    }
+                }
+            });
         }
     }
 
@@ -6895,6 +7210,15 @@ public static StatsStore getInstance(long accountKey) {
         final boolean isRu = isRussian();
 
         // 1. Try to play via cached Telegram message
+        if (s.dialogId == 0L && !TextUtils.isEmpty(s.trackUrl) && s.trackUrl.startsWith("tg:")) {
+            String[] parts = s.trackUrl.split(":");
+            if (parts.length >= 3) {
+                try {
+                    s.dialogId = Long.parseLong(parts[1]);
+                    s.messageId = Integer.parseInt(parts[2]);
+                } catch (Throwable ignored) {}
+            }
+        }
         if (s.dialogId == 0L) {
             SongItem tgSong = StatsStore.getInstance().findSongWithTelegramMessage(s.title, s.artist);
             if (tgSong != null) {
@@ -6911,68 +7235,41 @@ public static StatsStore getInstance(long accountKey) {
             }
         }
 
-        // 2. Check sourceId from store if not present
+        // 2. Check sourceId from store or Yandex Music URL if not present
         if (TextUtils.isEmpty(s.sourceId)) {
             String srcId = StatsStore.getInstance().findSongSourceId(s.title, s.artist);
             if (!TextUtils.isEmpty(srcId)) {
                 s.sourceId = srcId;
             }
         }
-
-        // 3. If exact numeric YM track ID is present, play directly
-        String trackId = s.sourceId;
-        if (!TextUtils.isEmpty(trackId) && trackId.matches("^\\d+$")) {
-            File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "ym_tracks");
-            if (!cacheDir.exists()) cacheDir.mkdirs();
-            String safeName = (s.artist + "_" + s.title).replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ_\\-]", "_") + ".mp3";
-            final File localFile = new File(cacheDir, safeName);
-            if (localFile.exists() && localFile.length() > 30000) {
-                boolean ok = playLocalAudioFile(localFile, s.title, s.artist, s.trackDurationSec);
-                if (ok) {
-                    try {
-                        Toast.makeText(context, isRu ? "▶ Воспроизведение в Telegram" : "▶ Playing in Telegram", Toast.LENGTH_SHORT).show();
-                    } catch (Throwable ignored) {}
-                    return;
-                }
+        if ((TextUtils.isEmpty(s.sourceId) || !s.sourceId.matches("^\\d+$"))
+                && !TextUtils.isEmpty(s.trackUrl)
+                && s.trackUrl.startsWith("https://music.yandex.ru/track/")) {
+            String tid = s.trackUrl.substring("https://music.yandex.ru/track/".length()).trim();
+            if (tid.contains("/")) tid = tid.split("/")[0];
+            if (tid.matches("^\\d+$")) {
+                s.sourceId = tid;
             }
-            SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("music_stats_prefs", 0);
-            final String ymToken = (prefs != null) ? prefs.getString("yandex_token", "") : "";
-            downloadAndPlayYmTrack(s, ymToken, localFile, context);
-            return;
         }
 
-        // 4. If trackUrl is present
-        if (!TextUtils.isEmpty(s.trackUrl)) {
-            if (s.trackUrl.startsWith("https://music.yandex.ru/track/")) {
-                String tid = s.trackUrl.substring("https://music.yandex.ru/track/".length()).trim();
-                if (tid.contains("/")) tid = tid.split("/")[0];
-                if (tid.matches("^\\d+$")) {
-                    s.sourceId = tid;
-                    playOrHandleTrack(s, context);
-                    return;
-                }
-            } else if (s.trackUrl.startsWith("tg:")) {
-                String[] parts = s.trackUrl.split(":");
-                if (parts.length >= 3) {
-                    try {
-                        s.dialogId = Long.parseLong(parts[1]);
-                        s.messageId = Integer.parseInt(parts[2]);
-                        if (playSongInTelegram(s, context)) {
-                            return;
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            }
-            try {
-                Browser.openUrl(context, s.trackUrl);
+        // 3. Play from local cache or download/search and play inside Telegram
+        File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "ym_tracks");
+        if (!cacheDir.exists()) cacheDir.mkdirs();
+        String safeName = (s.artist + "_" + s.title).replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ_\\-]", "_") + ".mp3";
+        final File localFile = new File(cacheDir, safeName);
+        if (localFile.exists() && localFile.length() > 30000) {
+            boolean ok = playLocalAudioFile(localFile, s.title, s.artist, s.trackDurationSec);
+            if (ok) {
+                try {
+                    Toast.makeText(context, isRu ? "▶ Воспроизведение в Telegram" : "▶ Playing in Telegram", Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {}
                 return;
-            } catch (Throwable t) {
-                FileLog.e(t);
             }
         }
 
-        // 5. Fallback: prompt dialog
-        showTrackOptions(null, null, s, context);
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("music_stats_prefs", 0);
+        final String ymToken = (prefs != null) ? prefs.getString("yandex_token", "") : "";
+        downloadAndPlayYmTrack(s, ymToken, localFile, context);
     }
 
     public static void showTrackOptions(final BaseFragment fragment, final View anchorView, final SongItem s, final Context context) {
@@ -8323,6 +8620,25 @@ public static StatsStore getInstance(long accountKey) {
         private final int collectionType; // 0 = weekly, 1 = past
         private LinearLayout tracksContainer;
         private TextView emptyTv;
+        private TextView playerTitleTv;
+        private TextView playerArtistTv;
+        private TextView playerStatusTv;
+        private TextView playerElapsedTv;
+        private TextView playerTotalTv;
+        private TextView btnPlayPause;
+        private TextView btnShuffle;
+        private TextView btnAutoNext;
+        private SeekBar playerSeekBar;
+        private boolean isSeeking = false;
+        private List<SongItem> currentSongs = new ArrayList<SongItem>();
+        private final Handler playerHandler = new Handler(Looper.getMainLooper());
+        private final Runnable progressTicker = new Runnable() {
+            @Override
+            public void run() {
+                updatePlayerUi();
+                playerHandler.postDelayed(this, 500L);
+            }
+        };
 
         public FullCollectionActivity(int type) {
             this.collectionType = type;
@@ -8331,13 +8647,21 @@ public static StatsStore getInstance(long accountKey) {
         @Override
         public void onFragmentDestroy() {
             super.onFragmentDestroy();
+            playerHandler.removeCallbacksAndMessages(null);
             if (currentRef != null && currentRef.get() == this) {
                 currentRef = null;
             }
         }
 
+        private String formatTimeMs(int sec) {
+            if (sec < 0) sec = 0;
+            int m = sec / 60;
+            int s = sec % 60;
+            return String.format(Locale.US, "%d:%02d", m, s);
+        }
+
         @Override
-        public View createView(Context context) {
+        public View createView(final Context context) {
             currentRef = new WeakReference<FullCollectionActivity>(this);
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             boolean isRu = isRussian();
@@ -8355,55 +8679,285 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
+            LinearLayout root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(MusicStatsActivity.getTabBgColor());
+            fragmentView = root;
+
+            // Player Card at the top
+            LinearLayout playerCard = MusicStatsActivity.createSectionContainer(context);
+            playerCard.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
+
+            LinearLayout infoRow = new LinearLayout(context);
+            infoRow.setOrientation(LinearLayout.HORIZONTAL);
+            infoRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView coverArtTv = new TextView(context);
+            coverArtTv.setText(collectionType == 0 ? "🔥" : "⏳");
+            coverArtTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+            coverArtTv.setGravity(Gravity.CENTER);
+            GradientDrawable coverBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    new int[]{MusicStatsActivity.getAccentColor(), MusicStatsActivity.getTileBgColor()}
+            );
+            coverBg.setCornerRadius(AndroidUtilities.dp(12));
+            coverArtTv.setBackground(coverBg);
+            infoRow.addView(coverArtTv, LayoutHelper.createLinear(50, 50, 0, 0, 12, 0));
+
+            LinearLayout metaCol = new LinearLayout(context);
+            metaCol.setOrientation(LinearLayout.VERTICAL);
+
+            playerTitleTv = new TextView(context);
+            playerTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+            playerTitleTv.setTypeface(AndroidUtilities.bold());
+            playerTitleTv.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            playerTitleTv.setSingleLine(true);
+            playerTitleTv.setEllipsize(TextUtils.TruncateAt.END);
+            metaCol.addView(playerTitleTv);
+
+            playerArtistTv = new TextView(context);
+            playerArtistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            playerArtistTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+            playerArtistTv.setSingleLine(true);
+            playerArtistTv.setEllipsize(TextUtils.TruncateAt.END);
+            playerArtistTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
+            metaCol.addView(playerArtistTv);
+
+            playerStatusTv = new TextView(context);
+            playerStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            playerStatusTv.setTextColor(MusicStatsActivity.getAccentColor());
+            playerStatusTv.setSingleLine(true);
+            playerStatusTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
+            metaCol.addView(playerStatusTv);
+
+            infoRow.addView(metaCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            playerCard.addView(infoRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
+
+            // SeekBar + Timestamps
+            playerSeekBar = new SeekBar(context);
+            playerSeekBar.setMax(1000);
+            try {
+                playerSeekBar.getProgressDrawable().setColorFilter(new PorterDuffColorFilter(MusicStatsActivity.getAccentColor(), PorterDuff.Mode.SRC_IN));
+                playerSeekBar.getThumb().setColorFilter(new PorterDuffColorFilter(MusicStatsActivity.getAccentColor(), PorterDuff.Mode.SRC_IN));
+            } catch (Throwable ignored) {}
+            playerSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (fromUser) {
+                        MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                        if (playing != null) {
+                            int dur = (int) playing.getDuration();
+                            playerElapsedTv.setText(formatTimeMs(Math.round((progress / 1000f) * dur)));
+                        }
+                    }
+                }
+                @Override
+                public void onStartTrackingTouch(SeekBar seekBar) {
+                    isSeeking = true;
+                }
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) {
+                    isSeeking = false;
+                    MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                    if (playing != null) {
+                        MediaController.getInstance().seekToProgress(playing, seekBar.getProgress() / 1000f);
+                    }
+                }
+            });
+            playerCard.addView(playerSeekBar, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 2));
+
+            LinearLayout timeRow = new LinearLayout(context);
+            timeRow.setOrientation(LinearLayout.HORIZONTAL);
+            playerElapsedTv = new TextView(context);
+            playerElapsedTv.setText("0:00");
+            playerElapsedTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            playerElapsedTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+            timeRow.addView(playerElapsedTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            playerTotalTv = new TextView(context);
+            playerTotalTv.setText("0:00");
+            playerTotalTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            playerTotalTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+            timeRow.addView(playerTotalTv, LayoutHelper.createLinear(WC, WC));
+            playerCard.addView(timeRow, LayoutHelper.createLinear(MP, WC, 4, 0, 4, 8));
+
+            // Controls Row
+            LinearLayout controlsRow = new LinearLayout(context);
+            controlsRow.setOrientation(LinearLayout.HORIZONTAL);
+            controlsRow.setGravity(Gravity.CENTER);
+
+            btnShuffle = new TextView(context);
+            btnShuffle.setText("🔀");
+            btnShuffle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            btnShuffle.setGravity(Gravity.CENTER);
+            btnShuffle.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(18), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            btnShuffle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CollectionPlayer.toggleShuffleMode();
+                    updatePlayerUi();
+                }
+            });
+            controlsRow.addView(btnShuffle, LayoutHelper.createLinear(40, 36, 0, 0, 10, 0));
+
+            TextView btnPrev = new TextView(context);
+            btnPrev.setText("⏮");
+            btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+            btnPrev.setGravity(Gravity.CENTER);
+            btnPrev.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            btnPrev.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            btnPrev.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CollectionPlayer.setQueue(currentSongs, collectionType);
+                    CollectionPlayer.playPrev(context);
+                }
+            });
+            controlsRow.addView(btnPrev, LayoutHelper.createLinear(44, 40, 0, 0, 12, 0));
+
+            btnPlayPause = new TextView(context);
+            btnPlayPause.setText("▶");
+            btnPlayPause.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+            btnPlayPause.setGravity(Gravity.CENTER);
+            btnPlayPause.setTextColor(Color.WHITE);
+            btnPlayPause.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(26), MusicStatsActivity.getAccentColor(), 0x33FFFFFF));
+            btnPlayPause.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CollectionPlayer.togglePlayPause(currentSongs, collectionType, context);
+                    updatePlayerUi();
+                }
+            });
+            controlsRow.addView(btnPlayPause, LayoutHelper.createLinear(52, 52, 0, 0, 12, 0));
+
+            TextView btnNext = new TextView(context);
+            btnNext.setText("⏭");
+            btnNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+            btnNext.setGravity(Gravity.CENTER);
+            btnNext.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            btnNext.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            btnNext.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CollectionPlayer.setQueue(currentSongs, collectionType);
+                    CollectionPlayer.playNext(context);
+                }
+            });
+            controlsRow.addView(btnNext, LayoutHelper.createLinear(44, 40, 0, 0, 10, 0));
+
+            btnAutoNext = new TextView(context);
+            btnAutoNext.setText("🔁");
+            btnAutoNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            btnAutoNext.setGravity(Gravity.CENTER);
+            btnAutoNext.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(18), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            btnAutoNext.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    CollectionPlayer.toggleAutoPlayNext();
+                    updatePlayerUi();
+                }
+            });
+            controlsRow.addView(btnAutoNext, LayoutHelper.createLinear(40, 36));
+
+            playerCard.addView(controlsRow, LayoutHelper.createLinear(MP, WC));
+            root.addView(playerCard, LayoutHelper.createLinear(MP, WC, 12, 10, 12, 8));
+
+            // Scrollable track list
             ScrollView sv = new ScrollView(context);
             sv.setFillViewport(true);
-            sv.setBackgroundColor(MusicStatsActivity.getTabBgColor());
-            fragmentView = sv;
+            root.addView(sv, new LinearLayout.LayoutParams(MP, 0, 1.0f));
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(24));
+            content.setPadding(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(24));
             sv.addView(content, LayoutHelper.createFrame(MP, WC));
 
-            LinearLayout card = MusicStatsActivity.createSectionContainer(context);
-            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-
-            TextView descTv = new TextView(context);
-            if (collectionType == 0) {
-                descTv.setText(isRu ? "Самые прослушиваемые треки за 7 дней с привязанными ссылками.\nНажмите для воспроизведения • Долгое нажатие для настройки привязки" : "Most played tracks over 7 days with linked audio.\nTap to play • Long-press to edit or unlink");
-            } else {
-                descTv.setText(isRu ? "Любимые треки прошлого, которые давно не включались.\nНажмите для воспроизведения • Долгое нажатие для настройки привязки" : "Past favorites that haven't been played recently.\nTap to play • Long-press to edit or unlink");
-            }
-            descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            descTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-            descTv.setPadding(0, 0, 0, AndroidUtilities.dp(14));
-            card.addView(descTv, LayoutHelper.createLinear(MP, WC));
+            LinearLayout listCard = MusicStatsActivity.createSectionContainer(context);
+            listCard.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             emptyTv = new TextView(context);
-            emptyTv.setText(isRu ? "В этой подборке пока нет треков с сохранёнными ссылками" : "No tracks with saved links found in this playlist yet");
+            emptyTv.setText(isRu ? "В этой подборке пока нет треков" : "No tracks in this playlist yet");
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emptyTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
             emptyTv.setGravity(Gravity.CENTER);
             emptyTv.setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
             emptyTv.setVisibility(View.GONE);
-            card.addView(emptyTv, LayoutHelper.createLinear(MP, WC));
+            listCard.addView(emptyTv, LayoutHelper.createLinear(MP, WC));
 
             tracksContainer = new LinearLayout(context);
             tracksContainer.setOrientation(LinearLayout.VERTICAL);
-            card.addView(tracksContainer, LayoutHelper.createLinear(MP, WC));
+            listCard.addView(tracksContainer, LayoutHelper.createLinear(MP, WC));
 
-            content.addView(card, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            content.addView(listCard, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
 
             final Context fCtx = context;
             updateListRunnable = new Runnable() {
                 @Override
                 public void run() {
                     updateList(fCtx);
+                    updatePlayerUi();
                 }
             };
 
             updateList(context);
+            updatePlayerUi();
+            playerHandler.postDelayed(progressTicker, 500L);
             return fragmentView;
+        }
+
+        private void updatePlayerUi() {
+            if (playerTitleTv == null) return;
+            boolean isRu = isRussian();
+            MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+            SongItem qSong = CollectionPlayer.getCurrentSong();
+
+            if (playing != null && (qSong != null || playing.isMusic())) {
+                String t = playing.getMusicTitle();
+                String a = playing.getMusicAuthor();
+                if (TextUtils.isEmpty(t) && qSong != null) t = qSong.title;
+                if (TextUtils.isEmpty(a) && qSong != null) a = qSong.artist;
+                playerTitleTv.setText(!TextUtils.isEmpty(t) ? t : (isRu ? "Трек" : "Track"));
+                playerArtistTv.setText(!TextUtils.isEmpty(a) ? a : (isRu ? "Неизвестный исполнитель" : "Unknown Artist"));
+                boolean paused = MediaController.getInstance().isMessagePaused();
+                btnPlayPause.setText(paused ? "▶" : "❚❚");
+
+                int dur = (int) playing.getDuration();
+                float prog = playing.audioProgress;
+                if (!isSeeking && playerSeekBar != null) {
+                    playerSeekBar.setProgress(Math.max(0, Math.min(1000, Math.round(prog * 1000))));
+                    playerElapsedTv.setText(formatTimeMs(Math.round(prog * dur)));
+                }
+                playerTotalTv.setText(formatTimeMs(dur));
+            } else if (qSong != null) {
+                playerTitleTv.setText(qSong.title);
+                playerArtistTv.setText(qSong.artist);
+                btnPlayPause.setText("▶");
+                if (!isSeeking && playerSeekBar != null) playerSeekBar.setProgress(0);
+                playerElapsedTv.setText("0:00");
+                playerTotalTv.setText(formatTimeMs((int) qSong.trackDurationSec));
+            } else {
+                playerTitleTv.setText(isRu ? (collectionType == 0 ? "Подборка «Любимые»" : "Подборка «Прошлое»") : (collectionType == 0 ? "Mix: Favorites" : "Mix: Flashback"));
+                playerArtistTv.setText(isRu ? "Нажмите ▶ чтобы включить плеер" : "Tap ▶ to start playing");
+                btnPlayPause.setText("▶");
+                if (!isSeeking && playerSeekBar != null) playerSeekBar.setProgress(0);
+                playerElapsedTv.setText("0:00");
+                playerTotalTv.setText("0:00");
+            }
+
+            int idx = CollectionPlayer.getCurrentIndex();
+            int total = currentSongs.size();
+            if (idx >= 0 && total > 0) {
+                playerStatusTv.setText((isRu ? "Трек " : "Track ") + (idx + 1) + " / " + total + (CollectionPlayer.isAutoPlayNext() ? (isRu ? " • Автопереход вкл." : " • Auto-next on") : ""));
+            } else {
+                playerStatusTv.setText(StatsStore.formatTracksCount(total, isRu) + (CollectionPlayer.isAutoPlayNext() ? (isRu ? " • Автопереход вкл." : " • Auto-next on") : ""));
+            }
+
+            if (btnShuffle != null) {
+                btnShuffle.setAlpha(CollectionPlayer.isShuffleMode() ? 1.0f : 0.42f);
+            }
+            if (btnAutoNext != null) {
+                btnAutoNext.setAlpha(CollectionPlayer.isAutoPlayNext() ? 1.0f : 0.42f);
+            }
         }
 
         private void updateList(Context context) {
@@ -8413,7 +8967,9 @@ public static StatsStore getInstance(long accountKey) {
                 ? StatsStore.getInstance().getWeeklyFavorites(50)
                 : StatsStore.getInstance().getPastFavorites(50);
 
-            if (songs == null || songs.isEmpty()) {
+            currentSongs = songs != null ? songs : new ArrayList<SongItem>();
+
+            if (currentSongs.isEmpty()) {
                 emptyTv.setVisibility(View.VISIBLE);
                 tracksContainer.setVisibility(View.GONE);
                 return;
@@ -8423,29 +8979,31 @@ public static StatsStore getInstance(long accountKey) {
             tracksContainer.setVisibility(View.VISIBLE);
             tracksContainer.removeAllViews();
 
-            for (int i = 0; i < songs.size(); i++) {
-                final SongItem s = songs.get(i);
+            for (int i = 0; i < currentSongs.size(); i++) {
+                final int pos = i;
+                final SongItem s = currentSongs.get(i);
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
+                row.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8));
+
+                boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
 
                 TextView rankTv = new TextView(context);
-                rankTv.setText(String.valueOf(i + 1));
+                rankTv.setText(isPlaying ? "▶" : String.valueOf(i + 1));
                 rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 rankTv.setTypeface(Typeface.DEFAULT_BOLD);
                 rankTv.setGravity(Gravity.CENTER);
-                rankTv.setTextColor(i < 3 ? MusicStatsActivity.getAccentColor() : MusicStatsActivity.getTextSecondaryColor());
+                rankTv.setTextColor(isPlaying ? 0xFF10B981 : (i < 3 ? MusicStatsActivity.getAccentColor() : MusicStatsActivity.getTextSecondaryColor()));
                 rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor()));
-                row.addView(rankTv, LayoutHelper.createLinear(36, 36, 0, 0, 10, 0));
+                row.addView(rankTv, LayoutHelper.createLinear(34, 34, 0, 0, 10, 0));
 
                 LinearLayout textCol = new LinearLayout(context);
                 textCol.setOrientation(LinearLayout.VERTICAL);
 
-                boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
                 TextView titleTv = new TextView(context);
-                titleTv.setText((isPlaying ? "▶ " : "") + s.title);
-                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                titleTv.setText(s.title);
+                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
                 titleTv.setTypeface(AndroidUtilities.bold());
                 titleTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextPrimaryColor());
                 titleTv.setSingleLine(true);
@@ -8453,8 +9011,9 @@ public static StatsStore getInstance(long accountKey) {
                 textCol.addView(titleTv);
 
                 TextView artistTv = new TextView(context);
-                artistTv.setText(s.artist);
-                artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                String playsSuffix = s.playCount > 0 ? (" • " + s.playCount + (isRu ? " просл." : " plays")) : "";
+                artistTv.setText(s.artist + playsSuffix);
+                artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
                 artistTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextSecondaryColor());
                 artistTv.setSingleLine(true);
                 artistTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -8462,20 +9021,28 @@ public static StatsStore getInstance(long accountKey) {
 
                 row.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
-                TextView playIconTv = new TextView(context);
-                playIconTv.setText(isPlaying ? "❚❚" : "▶");
-                playIconTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                playIconTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getAccentColor());
-                playIconTv.setPadding(AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4), 0);
-                row.addView(playIconTv);
-
-                row.setClickable(true);
-                row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+                TextView moreBtn = new TextView(context);
+                moreBtn.setText("⋮");
+                moreBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+                moreBtn.setGravity(Gravity.CENTER);
+                moreBtn.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                moreBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(14), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
                 final Context fCtx = context;
+                moreBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showTrackOptions(FullCollectionActivity.this, v, s, fCtx);
+                    }
+                });
+                row.addView(moreBtn, LayoutHelper.createLinear(32, 32));
+
+                row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+                row.setClickable(true);
+                row.setFocusable(true);
                 row.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        playOrHandleTrack(s, fCtx);
+                        CollectionPlayer.playQueueAt(currentSongs, pos, collectionType, fCtx);
                     }
                 });
                 row.setOnLongClickListener(new View.OnLongClickListener() {
@@ -8488,10 +9055,10 @@ public static StatsStore getInstance(long accountKey) {
 
                 tracksContainer.addView(row);
 
-                if (i < songs.size() - 1) {
+                if (i < currentSongs.size() - 1) {
                     View divider = new View(context);
                     divider.setBackgroundColor(MusicStatsActivity.getDividerColor());
-                    tracksContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 46, 0, 0, 0));
+                    tracksContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 44, 0, 0, 0));
                 }
             }
         }
