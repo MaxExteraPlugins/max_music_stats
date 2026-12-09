@@ -18,7 +18,13 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Cells.ShadowSectionCell;
+import org.telegram.ui.Cells.TextCell;
+import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.DialogsActivity;
 import android.content.ContentValues;
 import android.graphics.BitmapFactory;
@@ -155,8 +161,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.23";
-    public static final int VERSION_CODE = 53;
+    public static final String VERSION = "1.3.29";
+    public static final int VERSION_CODE = 55;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -1120,14 +1126,10 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
                             layout.addView(period);
                         }
 
-                        LinearLayout card = new LinearLayout(context);
-                        card.setOrientation(LinearLayout.VERTICAL);
-                        card.setBackground(createPillDrawable(Theme.isCurrentThemeDark() ? 0x24FFFFFF : 0x0C000000, AndroidUtilities.dp(12)));
-                        card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
-
                         LinearLayout pbRow = new LinearLayout(context);
                         pbRow.setOrientation(LinearLayout.HORIZONTAL);
                         pbRow.setGravity(Gravity.CENTER_VERTICAL);
+                        pbRow.setPadding(0, AndroidUtilities.dp(8), 0, 0);
 
                         ProgressBar pb = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
                         pb.setMax(100);
@@ -1142,27 +1144,25 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
                         TextView pct = new TextView(context);
                         pct.setText("0%");
                         pct.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                        pct.setTypeface(Typeface.DEFAULT_BOLD);
+                        pct.setTypeface(AndroidUtilities.bold());
                         pct.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                         pct.setPadding(AndroidUtilities.dp(10), 0, 0, 0);
                         pbRow.addView(pct);
 
-                        card.addView(pbRow);
+                        layout.addView(pbRow);
 
                         TextView status = new TextView(context);
                         status.setText(isRu ? "Подготовка..." : "Preparing...");
-                        status.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                        status.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                         status.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                        status.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(4));
-                        card.addView(status);
+                        status.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(4));
+                        layout.addView(status);
 
                         TextView details = new TextView(context);
                         details.setText(isRu ? "Добавлено: 0 • Пропущено: 0" : "Added: 0 • Skipped: 0");
-                        details.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                        details.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
                         details.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
-                        card.addView(details);
-
-                        layout.addView(card, LayoutHelper.createLinear(MP, WC, 0, 8, 0, 8));
+                        layout.addView(details);
 
                         builder.setView(layout);
                         builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
@@ -3516,11 +3516,6 @@ public static StatsStore getInstance(long accountKey) {
     // =========================================================================
     public static class MusicStatsActivity extends BaseFragment {
         public static WeakReference<MusicStatsActivity> currentActivityRef = null;
-        public static final int THEME_SYSTEM = 0;
-        public static final int THEME_LIGHT = 1;
-        public static final int THEME_DARK = 2;
-        public static final int THEME_CONTRAST_LIGHT = 3;
-        public static final int THEME_CONTRAST_DARK = 4;
 
         public static SharedPreferences getTabPreferences() {
             StatsStore store = StatsStore.getInstance();
@@ -3535,10 +3530,6 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public static boolean isTabThemeDark() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return true;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return false;
             return Theme.isCurrentThemeDark();
         }
 
@@ -3557,37 +3548,11 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public static int getTabBgColor() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF151E27;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFF0F2F5;
-            int page = Theme.getColor(Theme.key_windowBackgroundGray);
-            if (page == 0) page = Theme.getColor(Theme.key_windowBackgroundWhite);
-            if (Theme.isCurrentThemeDark() && AndroidUtilities.computePerceivedBrightness(page) < 0.03f) {
-                int card = Theme.getColor(Theme.key_windowBackgroundWhite);
-                if (card != 0 && AndroidUtilities.computePerceivedBrightness(card) >= 0.04f) {
-                    return blendColors(page, card, 0.35f);
-                }
-                return 0xFF151E27;
-            }
-            return page;
+            return Theme.getColor(Theme.key_windowBackgroundGray);
         }
 
         public static int getCardBgColor() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF1D2733;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFFFFFFF;
-            int page = getTabBgColor();
-            int card = Theme.getColor(Theme.key_windowBackgroundWhite);
-            if (Math.abs(AndroidUtilities.computePerceivedBrightness(card) - AndroidUtilities.computePerceivedBrightness(page)) < 0.025f) {
-                if (AndroidUtilities.computePerceivedBrightness(page) < 0.5f) {
-                    return blendColors(page, 0xFFFFFFFF, 0.06f);
-                } else {
-                    return 0xFFFFFFFF;
-                }
-            }
-            return card;
+            return Theme.getColor(Theme.key_windowBackgroundWhite);
         }
 
         public static int getCardBorderColor() {
@@ -3595,32 +3560,14 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public static int getTileBgColor() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF263240;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFFF4F5F7;
-            int card = getCardBgColor();
-            if (AndroidUtilities.computePerceivedBrightness(card) < 0.5f) {
-                return blendColors(card, 0xFFFFFFFF, 0.07f);
-            } else {
-                int gray = Theme.getColor(Theme.key_windowBackgroundGray);
-                return gray != 0 ? blendColors(card, gray, 0.7f) : 0xFFF4F5F7;
-            }
+            return Theme.getColor(Theme.key_windowBackgroundGray);
         }
 
         public static int getTextPrimaryColor() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFFFFFFFF;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFF000000;
             return Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         }
 
         public static int getTextSecondaryColor() {
-            SharedPreferences prefs = getTabPreferences();
-            int mode = prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM;
-            if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) return 0xFF8B9BA8;
-            if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) return 0xFF6B7280;
             return Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
         }
 
@@ -3638,83 +3585,25 @@ public static StatsStore getInstance(long accountKey) {
         showCustomDropdown(context, anchor, items, selectedIndex, false, listener);
     }
 
+    // Нативное меню хоста (ItemOptions) вместо собственного PopupWindow.
     public static void showCustomDropdown(Context context, View anchor, String[] items, int selectedIndex, boolean forceUpward, final OnDropdownSelectedListener listener) {
-        if (context == null || anchor == null || items == null) return;
+        if (anchor == null || items == null) return;
         try {
-            final PopupWindow popup = new PopupWindow(context);
-            popup.setOutsideTouchable(true);
-            popup.setFocusable(true);
-            popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                popup.setElevation((float) AndroidUtilities.dp(14));
-            }
-
-            int bgColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
-            int borderColor = Theme.getColor(Theme.key_divider);
-            int textColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem);
-            int selectedColor = getAccentColor();
-
-            LinearLayout container = new LinearLayout(context);
-            container.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(bgColor);
-            bg.setCornerRadius((float) AndroidUtilities.dp(12));
-            bg.setStroke(AndroidUtilities.dp(1), borderColor);
-            container.setBackground(bg);
-            container.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4));
-
+            BaseFragment fragment = LaunchActivity.getLastFragment();
+            if (fragment == null) return;
+            ItemOptions options = ItemOptions.makeOptions(fragment, anchor);
             for (int i = 0; i < items.length; i++) {
                 final int index = i;
-                TextView itemTv = new TextView(context);
-                itemTv.setText(items[i]);
-                itemTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                itemTv.setTypeface(index == selectedIndex ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                itemTv.setTextColor(index == selectedIndex ? selectedColor : textColor);
-                itemTv.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
-                itemTv.setGravity(Gravity.CENTER_VERTICAL);
-                itemTv.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                itemTv.setOnClickListener(new View.OnClickListener() {
+                options.addChecked(i == selectedIndex, items[i], new Runnable() {
                     @Override
-                    public void onClick(View v) {
-                        popup.dismiss();
+                    public void run() {
                         if (listener != null) {
                             listener.onSelected(index);
                         }
                     }
                 });
-                container.addView(itemTv, LayoutHelper.createLinear(MP, WC));
             }
-
-            popup.setContentView(container);
-            int popupWidth = AndroidUtilities.dp(170);
-            popup.setWidth(popupWidth);
-            popup.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
-
-            container.measure(View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.EXACTLY),
-                              View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            int popupHeight = container.getMeasuredHeight();
-
-            int[] location = new int[2];
-            anchor.getLocationOnScreen(location);
-            int screenHeight = AndroidUtilities.displaySize != null ? AndroidUtilities.displaySize.y : 1920;
-            int screenWidth = AndroidUtilities.displaySize != null ? AndroidUtilities.displaySize.x : 1080;
-
-            int x = location[0];
-            if (x + popupWidth > screenWidth - AndroidUtilities.dp(12)) {
-                x = screenWidth - popupWidth - AndroidUtilities.dp(12);
-            }
-            if (x < AndroidUtilities.dp(12)) {
-                x = AndroidUtilities.dp(12);
-            }
-
-            boolean shouldShowAbove = forceUpward || (location[1] + anchor.getHeight() + popupHeight > screenHeight - AndroidUtilities.dp(50));
-            if (shouldShowAbove) {
-                int y = location[1] - popupHeight - AndroidUtilities.dp(6);
-                if (y < AndroidUtilities.dp(24)) y = AndroidUtilities.dp(24);
-                popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y);
-            } else {
-                popup.showAsDropDown(anchor, 0, AndroidUtilities.dp(4));
-            }
+            options.show();
         } catch (Throwable t) {
             FileLog.e(t);
         }
@@ -3753,7 +3642,7 @@ public static StatsStore getInstance(long accountKey) {
         private TextView todayTimeTv;
         private TextView todayTracksTv;
         private TextView nowPlayingTv;
-        private View nowPlayingBox;
+        private LinearLayout nowPlayingBox;
 
         private StatsChartView chartView;
         private TextView chartSummaryTv;
@@ -3763,34 +3652,30 @@ public static StatsStore getInstance(long accountKey) {
         private static final int SONGS_TAB_CUSTOM_DATE = 2;
         private int selectedSongsTab = SONGS_TAB_TODAY;
         private String selectedCustomDate = "";
-        private TextView btnSongToday;
-        private TextView btnSongAllTime;
 
         private LinearLayout lastSyncCard;
         private LinearLayout lastSyncItemsContainer;
-        private TextView lastSyncBtn;
+        private TextCell lastSyncBtn;
 
         private static final int ARTISTS_TAB_MONTH = 0;
         private static final int ARTISTS_TAB_ALL_TIME = 1;
         private int selectedArtistsTab = ARTISTS_TAB_MONTH;
-        private TextView btnArtistMonth;
-        private TextView btnArtistAllTime;
 
         private LinearLayout topSongsContainer;
         private TextView emptyTopSongsTv;
-        private TextView showAllSongsBtn;
+        private TextCell showAllSongsBtn;
 
         private static final int COLLECTION_WEEKLY = 0;
         private static final int COLLECTION_PAST = 1;
-        private org.telegram.ui.Components.Switch colSwitch;
-        private TextView colDescTv;
+        private TextCheckCell colCheck;
+        private TextInfoPrivacyCell colDescCell;
         private LinearLayout colTilesContainer;
-        private TextView weeklyCountTv;
-        private TextView pastCountTv;
+        private TextCell weeklyCell;
+        private TextCell pastCell;
 
         private LinearLayout favoriteArtistsContainer;
         private TextView emptyFavoriteArtistsTv;
-        private TextView showAllArtistsBtn;
+        private TextCell showAllArtistsBtn;
 
         private TextView recordTracksValTv;
         private TextView recordTracksDateTv;
@@ -3864,7 +3749,7 @@ public static StatsStore getInstance(long accountKey) {
                     if (id == -1) {
                         finishFragment();
                     } else if (id == 1) {
-                        showTabSettingsDialog(context);
+                        triggerOpenExternalPlatforms();
                     } else if (id == 2) {
                         presentFragment(new ShareStatsActivity());
                     }
@@ -3878,7 +3763,7 @@ public static StatsStore getInstance(long accountKey) {
 
             content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(24));
+            content.setPadding(0, 0, 0, 0);
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
             rebuildAllCards(context);
@@ -3958,283 +3843,127 @@ public static StatsStore getInstance(long accountKey) {
             refreshAllUI();
         }
 
-        private void showTabSettingsDialog(final Context context) {
-            Context targetContext = context;
-            if (targetContext == null) {
-                BaseFragment lastFrag = LaunchActivity.getLastFragment();
-                if (lastFrag != null && lastFrag.getParentActivity() != null) {
-                    targetContext = lastFrag.getParentActivity();
-                }
-                if (targetContext == null && LaunchActivity.instance != null) {
-                    targetContext = LaunchActivity.instance;
-                }
-                if (targetContext == null) {
-                    targetContext = ApplicationLoader.applicationContext;
-                }
-            }
-            if (targetContext == null) return;
-            final Context fContext = targetContext;
-            final boolean isRu = isRussian();
-            SharedPreferences p = getTabPreferences();
-            if (p == null) {
-                p = fContext.getSharedPreferences("music_stats_prefs", 0);
-            }
-            final SharedPreferences prefs = p;
-            final int[] tempThemeMode = new int[]{prefs != null ? prefs.getInt("tab_theme_mode", THEME_SYSTEM) : THEME_SYSTEM};
+        // ---- Нативные компоненты хоста + визуальные элементы статистики ----
 
-            final Dialog dialog = new Dialog(fContext, android.R.style.Theme_Translucent_NoTitleBar);
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0x99000000));
-            }
-
-            final FrameLayout root = new FrameLayout(fContext);
-            root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-            final LinearLayout card = new LinearLayout(fContext);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(16));
-
-            int cardWidth = Math.min(AndroidUtilities.dp(330), AndroidUtilities.displaySize.x - AndroidUtilities.dp(32));
-            FrameLayout.LayoutParams lpCard = new FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-            root.addView(card, lpCard);
-
-            root.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    dialog.dismiss();
-                }
-            });
-            card.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {}
-            });
-
-            final TextView titleTv = new TextView(fContext);
-            titleTv.setText(isRu ? "Оформление вкладки" : "Tab Appearance");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(16));
-            card.addView(titleTv, LayoutHelper.createLinear(MP, WC));
-
-            // Section 1: ТЕМА ОФОРМЛЕНИЯ
-            final TextView themeHdr = new TextView(fContext);
-            themeHdr.setText(isRu ? "ТЕМА ОФОРМЛЕНИЯ" : "THEME MODE");
-            themeHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            themeHdr.setTypeface(Typeface.DEFAULT_BOLD);
-            themeHdr.setPadding(0, 0, 0, AndroidUtilities.dp(8));
-            card.addView(themeHdr);
-
-            LinearLayout row1 = new LinearLayout(fContext);
-            row1.setOrientation(LinearLayout.HORIZONTAL);
-            row1.setPadding(0, 0, 0, AndroidUtilities.dp(16));
-            final TextView pillSystem = createFilterPill(fContext, isRu ? "Системная" : "System");
-            final TextView pillLight = createFilterPill(fContext, isRu ? "Светлая" : "Light");
-            final TextView pillDark = createFilterPill(fContext, isRu ? "Тёмная" : "Dark");
-            pillSystem.setSingleLine(true);
-            pillLight.setSingleLine(true);
-            pillDark.setSingleLine(true);
-            pillSystem.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            pillLight.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            pillDark.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            row1.addView(pillSystem, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            row1.addView(new View(fContext), LayoutHelper.createLinear(6, MP));
-            row1.addView(pillLight, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            row1.addView(new View(fContext), LayoutHelper.createLinear(6, MP));
-            row1.addView(pillDark, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            card.addView(row1);
-
-            // Section 2: СТОРОННИЕ ПЛОЩАДКИ
-            final TextView extHdr = new TextView(fContext);
-            extHdr.setText(isRu ? "СТОРОННИЕ ПЛОЩАДКИ" : "EXTERNAL PLATFORMS");
-            extHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            extHdr.setTypeface(Typeface.DEFAULT_BOLD);
-            extHdr.setPadding(0, 0, 0, AndroidUtilities.dp(8));
-            card.addView(extHdr);
-
-            final TextView extBtn = new TextView(fContext);
-            extBtn.setText(isRu ? "Подключить / Настроить площадки ›" : "Connect / Manage Platforms ›");
-            extBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-            extBtn.setTypeface(AndroidUtilities.bold());
-            extBtn.setGravity(Gravity.CENTER);
-            extBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(11), AndroidUtilities.dp(12), AndroidUtilities.dp(11));
-            extBtn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    dialog.dismiss();
-                    triggerOpenExternalPlatforms();
-                }
-            });
-            card.addView(extBtn, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 20));
-
-            // Bottom action row: Сбросить | Отмена | Применить
-            LinearLayout bottomRow = new LinearLayout(fContext);
-            bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-            bottomRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-
-            final TextView btnReset = new TextView(fContext);
-            btnReset.setText(isRu ? "Сбросить" : "Reset");
-            btnReset.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            btnReset.setTypeface(Typeface.DEFAULT_BOLD);
-            btnReset.setGravity(Gravity.CENTER);
-            btnReset.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-
-            final TextView btnCancel = new TextView(fContext);
-            btnCancel.setText(isRu ? "Отмена" : "Cancel");
-            btnCancel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
-            btnCancel.setGravity(Gravity.CENTER);
-            btnCancel.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-
-            final TextView btnApply = new TextView(fContext);
-            btnApply.setText(isRu ? "Применить" : "Apply");
-            btnApply.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            btnApply.setTypeface(Typeface.DEFAULT_BOLD);
-            btnApply.setTextColor(Color.WHITE);
-            btnApply.setGravity(Gravity.CENTER);
-            btnApply.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
-
-            bottomRow.addView(btnReset, LayoutHelper.createLinear(WC, WC));
-            View spacer = new View(fContext);
-            bottomRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
-            bottomRow.addView(btnCancel, LayoutHelper.createLinear(WC, WC, 0, 0, 6, 0));
-            bottomRow.addView(btnApply, LayoutHelper.createLinear(WC, WC));
-            card.addView(bottomRow, LayoutHelper.createLinear(MP, WC));
-
-            final Runnable updateDialogTheme = new Runnable() {
-                @Override
-                public void run() {
-                    int mode = tempThemeMode[0];
-                    boolean isDark;
-                    if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) {
-                        isDark = true;
-                    } else if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) {
-                        isDark = false;
-                    } else {
-                        isDark = Theme.isCurrentThemeDark();
-                    }
-
-                    int dialogBg;
-                    int titleCol;
-                    int subCol;
-                    int tileBg;
-                    if (mode == THEME_CONTRAST_DARK || mode == THEME_DARK) {
-                        dialogBg = 0xFF1D2733;
-                        titleCol = 0xFFFFFFFF;
-                        subCol = 0xFF8B9BA8;
-                        tileBg = 0xFF263240;
-                    } else if (mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT) {
-                        dialogBg = 0xFFFFFFFF;
-                        titleCol = 0xFF000000;
-                        subCol = 0xFF707579;
-                        tileBg = 0xFFF0F2F5;
-                    } else {
-                        dialogBg = Theme.getColor(Theme.key_windowBackgroundWhite);
-                        titleCol = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-                        subCol = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
-                        tileBg = isDark ? blendColors(dialogBg, 0xFFFFFFFF, 0.07f) : 0xFFF0F2F5;
-                    }
-                    int acc = getAccentColor();
-
-                    card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), dialogBg));
-                    titleTv.setTextColor(titleCol);
-                    themeHdr.setTextColor(subCol);
-                    extHdr.setTextColor(subCol);
-                    extBtn.setTextColor(acc);
-                    extBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), tileBg, Theme.getColor(Theme.key_listSelector)));
-
-                    applyDialogThemePill(pillSystem, mode == THEME_SYSTEM, isDark);
-                    applyDialogThemePill(pillLight, mode == THEME_CONTRAST_LIGHT || mode == THEME_LIGHT, isDark);
-                    applyDialogThemePill(pillDark, mode == THEME_CONTRAST_DARK || mode == THEME_DARK, isDark);
-
-                    btnReset.setTextColor(subCol);
-                    btnReset.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                    btnCancel.setTextColor(titleCol);
-                    btnCancel.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), tileBg, Theme.getColor(Theme.key_listSelector)));
-                    btnApply.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), acc, Theme.getColor(Theme.key_listSelector)));
-                }
-            };
-
-            pillSystem.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    tempThemeMode[0] = THEME_SYSTEM;
-                    updateDialogTheme.run();
-                }
-            });
-            pillLight.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    tempThemeMode[0] = THEME_CONTRAST_LIGHT;
-                    updateDialogTheme.run();
-                }
-            });
-            pillDark.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    tempThemeMode[0] = THEME_CONTRAST_DARK;
-                    updateDialogTheme.run();
-                }
-            });
-
-            btnApply.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (prefs != null) {
-                        prefs.edit()
-                            .putInt("tab_theme_mode", tempThemeMode[0])
-                            .putInt("tab_accent_color", 0)
-                            .apply();
-                    }
-                    rebuildAllCards(fContext);
-                    dialog.dismiss();
-                }
-            });
-            btnReset.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (prefs != null) {
-                        prefs.edit()
-                            .putInt("tab_theme_mode", THEME_SYSTEM)
-                            .putInt("tab_accent_color", 0)
-                            .apply();
-                    }
-                    rebuildAllCards(fContext);
-                    dialog.dismiss();
-                }
-            });
-            btnCancel.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    dialog.dismiss();
-                }
-            });
-
-            updateDialogTheme.run();
-            dialog.setContentView(root);
-            dialog.show();
+        public static LinearLayout createSectionContainer(Context context) {
+            LinearLayout container = new LinearLayout(context);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setBackgroundColor(getCardBgColor());
+            return container;
         }
 
-        private static void applyDialogThemePill(TextView tv, boolean active, boolean isDark) {
+        public static TextCell createCell(Context context) {
+            TextCell cell = new TextCell(context);
+            cell.setBackground(Theme.getSelectorDrawable(false));
+            return cell;
+        }
+
+        public static TextCell createActionCell(Context context, CharSequence text, View.OnClickListener onClick) {
+            TextCell cell = createCell(context);
+            cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+            cell.setText(text, false);
+            cell.setOnClickListener(onClick);
+            return cell;
+        }
+
+        public static HeaderCell createHeaderCell(Context context, CharSequence title) {
+            HeaderCell header = new HeaderCell(context);
+            header.setText(title);
+            return header;
+        }
+
+        public static TextView createHeaderChip(Context context, CharSequence text) {
+            TextView chip = new TextView(context);
+            chip.setText(text);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            chip.setTypeface(AndroidUtilities.bold());
             int acc = getAccentColor();
-            if (active) {
-                tv.setBackground(createPillDrawable(acc, AndroidUtilities.dp(16)));
-                tv.setTextColor(Color.WHITE);
-            } else {
-                tv.setBackground(createPillDrawable(isDark ? 0x2EFFFFFF : 0x14000000, AndroidUtilities.dp(16)));
-                tv.setTextColor(isDark ? 0xFFFFFFFF : 0xFF000000);
+            chip.setTextColor(acc);
+            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                AndroidUtilities.dp(14),
+                (acc & 0x00FFFFFF) | 0x1A000000,
+                Theme.getColor(Theme.key_listSelector)
+            ));
+            chip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            return chip;
+        }
+
+        public static LinearLayout createHeaderWithChipsRow(Context context, CharSequence title, View... chips) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            HeaderCell header = createHeaderCell(context, title);
+            row.addView(header, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            if (chips != null && chips.length > 0) {
+                LinearLayout chipsBox = new LinearLayout(context);
+                chipsBox.setOrientation(LinearLayout.HORIZONTAL);
+                chipsBox.setGravity(Gravity.CENTER_VERTICAL);
+                chipsBox.setPadding(0, AndroidUtilities.dp(6), AndroidUtilities.dp(18), 0);
+                for (int i = 0; i < chips.length; i++) {
+                    if (chips[i] == null) continue;
+                    chipsBox.addView(chips[i], LayoutHelper.createLinear(WC, WC, i > 0 ? 6 : 0, 0, 0, 0));
+                }
+                row.addView(chipsBox, LayoutHelper.createLinear(WC, WC));
             }
+            return row;
+        }
+
+        public static TextInfoPrivacyCell createFooterCell(Context context, CharSequence text) {
+            TextInfoPrivacyCell cell = new TextInfoPrivacyCell(context);
+            int res = getResDrawable("greydivider");
+            if (res != 0) {
+                cell.setBackground(Theme.getThemedDrawableByKey(context, res, Theme.key_windowBackgroundGrayShadow));
+            }
+            cell.setText(text);
+            return cell;
+        }
+
+        public static void addSection(Context context, LinearLayout parent, View section) {
+            parent.addView(section, LayoutHelper.createLinear(MP, WC));
+            parent.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
+        }
+
+        public static void setRowSubtitle(TextCell cell, CharSequence subtitle) {
+            cell.heightDp = 60;
+            cell.setSubtitle(subtitle);
+        }
+
+        public static void applySegmentedTabStyle(TextView tv, boolean selected) {
+            if (tv == null) return;
+            int acc = getAccentColor();
+            if (selected) {
+                tv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), acc));
+                tv.setTextColor(Color.WHITE);
+                tv.setTypeface(AndroidUtilities.bold());
+            } else {
+                tv.setBackground(null);
+                tv.setTextColor(getTextSecondaryColor());
+                tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            }
+        }
+
+        public static LinearLayout createSegmentedTrack(Context context) {
+            LinearLayout track = new LinearLayout(context);
+            track.setOrientation(LinearLayout.HORIZONTAL);
+            track.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            track.setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
+            return track;
         }
 
         private void buildYearReviewBanner(final Context context, LinearLayout parent, final int reviewYear) {
             if (context == null || parent == null) return;
             boolean isRu = isRussian();
+            LinearLayout wrap = new LinearLayout(context);
+            wrap.setOrientation(LinearLayout.VERTICAL);
+            wrap.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(4));
+
             LinearLayout banner = new LinearLayout(context);
             banner.setOrientation(LinearLayout.VERTICAL);
-
-            // Bright, vibrant gradient background (Violet -> Fuchsia -> Coral)
             GradientDrawable gradient = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[] { 0xFF7C3AED, 0xFFC026D3, 0xFFF43F5E }
+                new int[]{0xFF7C3AED, 0xFFC026D3, 0xFFF43F5E}
             );
             gradient.setCornerRadius(AndroidUtilities.dp(16));
             banner.setBackground(gradient);
@@ -4247,19 +3976,18 @@ public static StatsStore getInstance(long accountKey) {
             TextView titleTv = new TextView(context);
             titleTv.setText((isRu ? "🎉 Итоги года " : "🎉 Year in Review ") + reviewYear);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            titleTv.setTypeface(AndroidUtilities.bold());
             titleTv.setTextColor(Color.WHITE);
-            topRow.addView(titleTv, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            topRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             TextView btnView = new TextView(context);
             btnView.setText(isRu ? "Смотреть →" : "Explore →");
             btnView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            btnView.setTypeface(Typeface.DEFAULT_BOLD);
+            btnView.setTypeface(AndroidUtilities.bold());
             btnView.setTextColor(0xFF831843);
-            btnView.setBackground(createPillDrawable(Color.WHITE, AndroidUtilities.dp(16)));
+            btnView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), Color.WHITE, 0x22000000));
             btnView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(7), AndroidUtilities.dp(14), AndroidUtilities.dp(7));
-            topRow.addView(btnView, LayoutHelper.createLinear(-2, -2));
-
+            topRow.addView(btnView, LayoutHelper.createLinear(WC, WC));
             banner.addView(topRow);
 
             TextView subTv = new TextView(context);
@@ -4284,47 +4012,26 @@ public static StatsStore getInstance(long accountKey) {
             };
             banner.setOnClickListener(clickListener);
             btnView.setOnClickListener(clickListener);
-
-            parent.addView(banner, LayoutHelper.createLinear(-1, -2, 12, 0, 12, 12));
+            wrap.addView(banner, LayoutHelper.createLinear(MP, WC));
+            parent.addView(wrap, LayoutHelper.createLinear(MP, WC));
         }
 
         private void buildStreakCard(final Context context, LinearLayout parent) {
             boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Ударный режим" : "Streak");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            TextView shareIconBtn = new TextView(context);
-            shareIconBtn.setText(isRu ? "Поделиться" : "Share");
-            shareIconBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            shareIconBtn.setTypeface(AndroidUtilities.bold());
-            shareIconBtn.setTextColor(getAccentColor());
-            shareIconBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-            shareIconBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            shareIconBtn.setOnClickListener(new View.OnClickListener() {
+            TextView shareChip = createHeaderChip(context, isRu ? "Поделиться" : "Share");
+            shareChip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     shareStreakToChat();
                 }
             });
-            headerRow.addView(shareIconBtn, LayoutHelper.createLinear(WC, WC));
-            container.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+            container.addView(createHeaderWithChipsRow(context, isRu ? "Ударный режим" : "Streak", shareChip), LayoutHelper.createLinear(MP, WC));
 
             LinearLayout statRow = new LinearLayout(context);
             statRow.setOrientation(LinearLayout.HORIZONTAL);
             statRow.setGravity(Gravity.CENTER_VERTICAL);
-            statRow.setPadding(0, 0, 0, AndroidUtilities.dp(10));
 
             streakCountTv = new TextView(context);
             streakCountTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 32);
@@ -4336,63 +4043,76 @@ public static StatsStore getInstance(long accountKey) {
             streakSuffixTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             streakSuffixTv.setTypeface(AndroidUtilities.bold());
             streakSuffixTv.setTextColor(getTextSecondaryColor());
-            statRow.addView(streakSuffixTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-            ((LinearLayout.LayoutParams) streakSuffixTv.getLayoutParams()).leftMargin = AndroidUtilities.dp(8);
+            statRow.addView(streakSuffixTv, LayoutHelper.createLinear(0, WC, 1.0f, 8, 0, 0, 0));
 
-            container.addView(statRow, LayoutHelper.createLinear(MP, WC));
+            container.addView(statRow, LayoutHelper.createLinear(MP, WC, 21, 2, 21, 8));
 
             streakDaysRow = new LinearLayout(context);
             streakDaysRow.setOrientation(LinearLayout.VERTICAL);
-            streakDaysRow.setPadding(0, 0, 0, 0);
-            container.addView(streakDaysRow, LayoutHelper.createLinear(MP, WC));
+            container.addView(streakDaysRow, LayoutHelper.createLinear(MP, WC, 14, 0, 14, 12));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, container);
         }
 
         private void buildTodayCard(Context context, LinearLayout parent) {
-            boolean isRu = isRussian();
+            final boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+            container.addView(createHeaderCell(context, isRu ? "Сегодня" : "Today"), LayoutHelper.createLinear(MP, WC));
 
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Сегодня" : "Today");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            container.addView(titleTv, LayoutHelper.createLinear(MP, WC));
-
-            // Live Now Playing banner
+            // Live Now Playing Banner (Official TG green tint)
+            int greenCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+            if (greenCol == 0) greenCol = 0xFF26D07C;
             nowPlayingBox = new LinearLayout(context);
-            ((LinearLayout) nowPlayingBox).setOrientation(LinearLayout.HORIZONTAL);
-            nowPlayingBox.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.parseColor("#1A26D07C"), Color.parseColor("#3326D07C")));
+            nowPlayingBox.setOrientation(LinearLayout.HORIZONTAL);
+            nowPlayingBox.setGravity(Gravity.CENTER_VERTICAL);
+            nowPlayingBox.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                AndroidUtilities.dp(10),
+                (greenCol & 0x00FFFFFF) | 0x1A000000,
+                (greenCol & 0x00FFFFFF) | 0x33000000
+            ));
             nowPlayingBox.setClickable(true);
             nowPlayingBox.setFocusable(true);
-            nowPlayingBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
+            nowPlayingBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
             nowPlayingBox.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     pyOpenAudioPlayer(v.getContext());
                 }
             });
+
+            int hpIcon = getResDrawable("msg_voice_headphones", "ic_play", "msg_filled_data_music");
+            if (hpIcon != 0) {
+                ImageView iv = new ImageView(context);
+                iv.setImageResource(hpIcon);
+                iv.setColorFilter(new PorterDuffColorFilter(greenCol, PorterDuff.Mode.SRC_IN));
+                iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                nowPlayingBox.addView(iv, LayoutHelper.createLinear(18, 18, 0, 0, 8, 0));
+            }
             nowPlayingTv = new TextView(context);
-            nowPlayingTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            nowPlayingTv.setTextColor(Color.parseColor("#26D07C"));
+            nowPlayingTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            nowPlayingTv.setTextColor(greenCol);
             nowPlayingTv.setTypeface(AndroidUtilities.bold());
             nowPlayingTv.setSingleLine(true);
             nowPlayingTv.setEllipsize(TextUtils.TruncateAt.END);
-            ((LinearLayout) nowPlayingBox).addView(nowPlayingTv, LayoutHelper.createLinear(MP, WC));
+            nowPlayingBox.addView(nowPlayingTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            int arrowRes = getResDrawable("msg_arrowright", "msg_arrow_forward");
+            if (arrowRes != 0) {
+                ImageView arr = new ImageView(context);
+                arr.setImageResource(arrowRes);
+                arr.setColorFilter(new PorterDuffColorFilter(greenCol, PorterDuff.Mode.SRC_IN));
+                nowPlayingBox.addView(arr, LayoutHelper.createLinear(16, 16, 6, 0, 0, 0));
+            }
             nowPlayingBox.setVisibility(View.GONE);
-            container.addView(nowPlayingBox, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            container.addView(nowPlayingBox, LayoutHelper.createLinear(MP, WC, 21, 4, 21, 10));
 
-            // Two stat columns in TG card style
+            // 2-column KPI Overview Grid (StatisticActivity$OverviewCell pattern)
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(4), AndroidUtilities.dp(21), AndroidUtilities.dp(16));
 
-            // Left tile: Time in plain minutes
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
             timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             todayTimeTv = new TextView(context);
@@ -4410,16 +4130,13 @@ public static StatsStore getInstance(long accountKey) {
             timeTile.addView(timeLabel);
 
             row.addView(timeTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            row.addView(new View(context), LayoutHelper.createLinear(10, MP));
 
-            View spacer = new View(context);
-            row.addView(spacer, LayoutHelper.createLinear(10, MP));
-
-            // Right tile: Songs (Click opens full today's songs list)
             LinearLayout tracksTile = new LinearLayout(context);
             tracksTile.setOrientation(LinearLayout.VERTICAL);
             tracksTile.setClickable(true);
             tracksTile.setFocusable(true);
-            tracksTile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            tracksTile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
             tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
             tracksTile.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -4435,7 +4152,7 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.addView(todayTracksTv);
 
             TextView tracksLabel = new TextView(context);
-            tracksLabel.setText(isRu ? "ПРОСЛУШАНО ТРЕКОВ" : "TRACKS PLAYED");
+            tracksLabel.setText(isRu ? "ПРОСЛУШАНО ТРЕКОВ ›" : "TRACKS PLAYED ›");
             tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
             tracksLabel.setTypeface(AndroidUtilities.bold());
             tracksLabel.setTextColor(getTextSecondaryColor());
@@ -4445,9 +4162,8 @@ public static StatsStore getInstance(long accountKey) {
             row.addView(tracksTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
             container.addView(row, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, container);
         }
-
         private void buildLastSyncCard(final Context context, LinearLayout parent) {
             SharedPreferences prefs = getTabPreferences();
             if (prefs == null && context != null) {
@@ -4464,36 +4180,16 @@ public static StatsStore getInstance(long accountKey) {
 
             final boolean isRu = isRussian();
             lastSyncCard = createSectionContainer(context);
-            lastSyncCard.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Внешние сервисы" : "External Services");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(10));
-            lastSyncCard.addView(titleTv, LayoutHelper.createLinear(MP, WC));
+            lastSyncCard.addView(createHeaderCell(context, isRu ? "Внешние сервисы" : "External Services"), LayoutHelper.createLinear(MP, WC));
 
             lastSyncItemsContainer = new LinearLayout(context);
             lastSyncItemsContainer.setOrientation(LinearLayout.VERTICAL);
             lastSyncCard.addView(lastSyncItemsContainer, LayoutHelper.createLinear(MP, WC));
 
-            lastSyncCard.addView(createDivider(context, 0));
-
-            lastSyncBtn = new TextView(context);
-            lastSyncBtn.setText(isRu ? "Синхронизировать сейчас" : "Sync Now");
-            lastSyncBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            lastSyncBtn.setTypeface(AndroidUtilities.bold());
-            lastSyncBtn.setTextColor(getAccentColor());
-            lastSyncBtn.setGravity(Gravity.CENTER);
-            lastSyncBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(10));
-            lastSyncBtn.setClickable(true);
-            lastSyncBtn.setFocusable(true);
-            lastSyncBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            lastSyncBtn.setOnClickListener(new View.OnClickListener() {
+            lastSyncBtn = createActionCell(context, isRu ? "Синхронизировать сейчас" : "Sync Now", new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    lastSyncBtn.setText(isRu ? "Синхронизация..." : "Syncing...");
+                    lastSyncBtn.setText(isRu ? "Синхронизация..." : "Syncing...", false);
                     lastSyncBtn.setAlpha(0.6f);
                     lastSyncBtn.setEnabled(false);
                     triggerSyncAllServices();
@@ -4501,7 +4197,7 @@ public static StatsStore getInstance(long accountKey) {
                         @Override
                         public void run() {
                             if (lastSyncBtn != null) {
-                                lastSyncBtn.setText(isRu ? "Синхронизировать сейчас" : "Sync Now");
+                                lastSyncBtn.setText(isRu ? "Синхронизировать сейчас" : "Sync Now", false);
                                 lastSyncBtn.setAlpha(1.0f);
                                 lastSyncBtn.setEnabled(true);
                             }
@@ -4510,10 +4206,14 @@ public static StatsStore getInstance(long accountKey) {
                     }, 4000L);
                 }
             });
-            lastSyncCard.addView(lastSyncBtn, LayoutHelper.createLinear(MP, WC, 0, 10, 0, 0));
+            int retryIcon = getResDrawable("msg_retry", "msg_topic_restart");
+            if (retryIcon != 0) {
+                lastSyncBtn.setColorfulIcon(0xFF3B82F6, 0xFF2563EB, retryIcon);
+            }
+            lastSyncCard.addView(lastSyncBtn, LayoutHelper.createLinear(MP, WC));
 
             updateLastSyncCard();
-            parent.addView(lastSyncCard, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, lastSyncCard);
         }
 
         private void updateLastSyncCard() {
@@ -4541,45 +4241,49 @@ public static StatsStore getInstance(long accountKey) {
             class SvcRowItem {
                 String name;
                 long lastTime;
-                SvcRowItem(String n, long t) { name = n; lastTime = t; }
+                int cTop, cBot;
+                SvcRowItem(String n, long t, int c1, int c2) { name = n; lastTime = t; cTop = c1; cBot = c2; }
             }
             List<SvcRowItem> rows = new ArrayList<SvcRowItem>();
             if (ymConn) {
-                rows.add(new SvcRowItem(isRu ? "Яндекс Музыка" : "Yandex Music", prefs.getLong("sync_ym_last_time", 0L)));
+                rows.add(new SvcRowItem(isRu ? "Яндекс Музыка" : "Yandex Music", prefs.getLong("sync_ym_last_time", 0L), 0xFFFFCC00, 0xFFFF9500));
             }
             if (spConn) {
-                rows.add(new SvcRowItem("Spotify", prefs.getLong("sync_spotify_last_time", 0L)));
+                rows.add(new SvcRowItem("Spotify", prefs.getLong("sync_spotify_last_time", 0L), 0xFF1DB954, 0xFF15803D));
             }
             if (ytmConn) {
-                rows.add(new SvcRowItem("YouTube Music", prefs.getLong("sync_ytm_last_time", 0L)));
+                rows.add(new SvcRowItem("YouTube Music", prefs.getLong("sync_ytm_last_time", 0L), 0xFFEF4444, 0xFFB91C1C));
             }
 
+            View.OnClickListener openPlatforms = new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    triggerOpenExternalPlatforms();
+                }
+            };
+            int musicIcon = getResDrawable("msg_filled_data_music", "filled_widget_music", "files_music");
             for (int i = 0; i < rows.size(); i++) {
                 SvcRowItem r = rows.get(i);
-                LinearLayout row = createSettingsCell(context, r.name, formatSyncTime(r.lastTime, isRu), true, new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        triggerOpenExternalPlatforms();
-                    }
-                });
-                lastSyncItemsContainer.addView(row, LayoutHelper.createLinear(MP, WC));
-
-                if (i < rows.size() - 1) {
-                    lastSyncItemsContainer.addView(createDivider(context, 21));
+                TextCell row = createCell(context);
+                if (musicIcon != 0) {
+                    row.setTextAndValueAndColorfulIcon(r.name, formatSyncTime(r.lastTime, isRu), false, musicIcon, r.cTop, r.cBot, true);
+                } else {
+                    row.setTextAndValue(r.name, formatSyncTime(r.lastTime, isRu), true);
                 }
+                row.setOnClickListener(openPlatforms);
+                lastSyncItemsContainer.addView(row, LayoutHelper.createLinear(MP, WC));
             }
             if (rows.size() > 0) {
-                lastSyncItemsContainer.addView(createDivider(context, 21));
-                LinearLayout manageRow = createSettingsCell(context, isRu ? "Настроить площадки" : "Manage Platforms", "", true, new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        triggerOpenExternalPlatforms();
-                    }
-                });
+                TextCell manageRow = createCell(context);
+                int setIcon = getResDrawable("msg_settings", "msg_settings_old");
+                manageRow.setText(isRu ? "Настроить площадки" : "Manage Platforms", true);
+                if (setIcon != 0) {
+                    manageRow.setColorfulIcon(0xFF64748B, 0xFF475569, setIcon);
+                }
+                manageRow.setOnClickListener(openPlatforms);
                 lastSyncItemsContainer.addView(manageRow, LayoutHelper.createLinear(MP, WC));
             }
         }
-
         private static String formatSyncTime(long timestamp, boolean isRu) {
             if (timestamp <= 0) {
                 return isRu ? "Не синхронизировано" : "Not synced yet";
@@ -4612,116 +4316,63 @@ public static StatsStore getInstance(long accountKey) {
         private void buildChartCard(final Context context, LinearLayout parent) {
             final boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            final String[] periodShort = isRu ? new String[]{"Неделя ▾", "Месяц ▾", "Год ▾"} : new String[]{"Week ▾", "Month ▾", "Year ▾"};
+            final String[] periodItems = isRu ? new String[]{"За неделю", "За месяц", "За год"} : new String[]{"Past week", "Past month", "Past year"};
+            final String[] metricShort = isRu ? new String[]{"По времени ▾", "По трекам ▾"} : new String[]{"By time ▾", "By tracks ▾"};
+            final String[] metricItems = isRu ? new String[]{"По времени", "По трекам"} : new String[]{"By time", "By tracks"};
 
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "График активности" : "Activity Chart");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            final TextView periodChip = new TextView(context);
-            final TextView metricChip = new TextView(context);
-
-            final String[] periodNames = isRu ? new String[]{"Неделя ▾", "Месяц ▾", "Год ▾"} : new String[]{"Week ▾", "Month ▾", "Year ▾"};
-            final String[] metricNames = isRu ? new String[]{"По времени ▾", "По трекам ▾"} : new String[]{"By time ▾", "By tracks ▾"};
-
-            periodChip.setText(periodNames[selectedPeriod]);
-            periodChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            periodChip.setTypeface(AndroidUtilities.bold());
-            periodChip.setTextColor(getAccentColor());
-            periodChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            periodChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-            periodChip.setGravity(Gravity.CENTER);
+            final TextView periodChip = createHeaderChip(context, periodShort[selectedPeriod]);
             periodChip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(final View v) {
-                    String[] items = isRu ? new String[]{"За неделю", "За месяц", "За год"} : new String[]{"Past week", "Past month", "Past year"};
-                    showCustomDropdown(context, v, items, selectedPeriod, new OnDropdownSelectedListener() {
+                    showCustomDropdown(context, v, periodItems, selectedPeriod, new OnDropdownSelectedListener() {
                         @Override
                         public void onSelected(int index) {
                             selectedPeriod = index;
-                            periodChip.setText(periodNames[selectedPeriod]);
+                            periodChip.setText(periodShort[selectedPeriod]);
                             updateChartData();
                         }
                     });
                 }
             });
 
-            metricChip.setText(metricNames[selectedMetric]);
-            metricChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            metricChip.setTypeface(AndroidUtilities.bold());
-            metricChip.setTextColor(getTextSecondaryColor());
-            metricChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            metricChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-            metricChip.setGravity(Gravity.CENTER);
+            final TextView metricChip = createHeaderChip(context, metricShort[selectedMetric]);
             metricChip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(final View v) {
-                    String[] items = isRu ? new String[]{"По времени", "По трекам"} : new String[]{"By time", "By tracks"};
-                    showCustomDropdown(context, v, items, selectedMetric, new OnDropdownSelectedListener() {
+                    showCustomDropdown(context, v, metricItems, selectedMetric, new OnDropdownSelectedListener() {
                         @Override
                         public void onSelected(int index) {
                             selectedMetric = index;
-                            metricChip.setText(metricNames[selectedMetric]);
+                            metricChip.setText(metricShort[selectedMetric]);
                             updateChartData();
                         }
                     });
                 }
             });
 
-            headerRow.addView(periodChip, LayoutHelper.createLinear(WC, WC, 0, 0, 8, 0));
-            headerRow.addView(metricChip, LayoutHelper.createLinear(WC, WC));
-            container.addView(headerRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
+            container.addView(createHeaderWithChipsRow(context, isRu ? "График активности" : "Activity Chart", periodChip, metricChip), LayoutHelper.createLinear(MP, WC));
 
             // Canvas Chart View
             chartView = new StatsChartView(context);
-            container.addView(chartView, LayoutHelper.createLinear(MP, 190, 0, 8, 0, 6));
+            container.addView(chartView, LayoutHelper.createLinear(MP, 190, 14, 6, 14, 6));
 
             chartSummaryTv = new TextView(context);
-            chartSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            chartSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
             chartSummaryTv.setTextColor(getTextSecondaryColor());
             chartSummaryTv.setGravity(Gravity.CENTER);
-            container.addView(chartSummaryTv, LayoutHelper.createLinear(MP, WC, 0, 4, 0, 0));
+            container.addView(chartSummaryTv, LayoutHelper.createLinear(MP, WC, 21, 2, 21, 14));
 
             updateChartData();
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, container);
         }
 
         private void buildTopSongsCard(final Context context, LinearLayout parent) {
             final boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(10));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Топ песен" : "Top Tracks");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            final TextView songTabChip = new TextView(context);
-            if (selectedSongsTab == SONGS_TAB_CUSTOM_DATE) {
-                songTabChip.setText(formatDateChip(selectedCustomDate, isRu) + " ▾");
-            } else {
-                songTabChip.setText(selectedSongsTab == SONGS_TAB_TODAY ? (isRu ? "За сегодня ▾" : "Today ▾") : (isRu ? "За все время ▾" : "All time ▾"));
-            }
-            songTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            songTabChip.setTypeface(AndroidUtilities.bold());
-            songTabChip.setTextColor(getAccentColor());
-            songTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            songTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-            songTabChip.setGravity(Gravity.CENTER);
+            final TextView songTabChip = createHeaderChip(context, getSongTabLabel(isRu) + " ▾");
             songTabChip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(final View v) {
@@ -4733,294 +4384,182 @@ public static StatsStore getInstance(long accountKey) {
                         public void onSelected(int index) {
                             if (index == 0) {
                                 selectedSongsTab = SONGS_TAB_TODAY;
-                                songTabChip.setText(isRu ? "За сегодня ▾" : "Today ▾");
-                                updateTopSongs();
                             } else if (index == 1) {
                                 selectedSongsTab = SONGS_TAB_ALL_TIME;
-                                songTabChip.setText(isRu ? "За все время ▾" : "All time ▾");
-                                updateTopSongs();
-                            } else if (index == 2) {
+                            } else {
                                 StreakCalendarDialog.show(context, selectedCustomDate, new OnDateSelectedListener() {
                                     @Override
                                     public void onDateSelected(String dateStr) {
                                         selectedSongsTab = SONGS_TAB_CUSTOM_DATE;
                                         selectedCustomDate = dateStr;
-                                        songTabChip.setText(formatDateChip(dateStr, isRu) + " ▾");
+                                        songTabChip.setText(getSongTabLabel(isRu) + " ▾");
                                         updateTopSongs();
                                     }
                                 });
+                                return;
                             }
+                            songTabChip.setText(getSongTabLabel(isRu) + " ▾");
+                            updateTopSongs();
                         }
                     });
                 }
             });
-            headerRow.addView(songTabChip, LayoutHelper.createLinear(WC, WC));
-            container.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+            container.addView(createHeaderWithChipsRow(context, isRu ? "Топ песен" : "Top Tracks", songTabChip), LayoutHelper.createLinear(MP, WC));
 
             emptyTopSongsTv = new TextView(context);
             emptyTopSongsTv.setText(isRu ? "Пока нет прослушанных треков." : "No tracks listened yet.");
             emptyTopSongsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            emptyTopSongsTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            emptyTopSongsTv.setTextColor(getTextSecondaryColor());
             emptyTopSongsTv.setGravity(Gravity.CENTER);
-            emptyTopSongsTv.setPadding(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16));
+            emptyTopSongsTv.setPadding(0, AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18));
             container.addView(emptyTopSongsTv);
 
             topSongsContainer = new LinearLayout(context);
             topSongsContainer.setOrientation(LinearLayout.VERTICAL);
             container.addView(topSongsContainer, LayoutHelper.createLinear(MP, WC));
 
-            showAllSongsBtn = new TextView(context);
-            showAllSongsBtn.setText(isRu ? "Показать все" : "Show All");
-            showAllSongsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-            showAllSongsBtn.setTypeface(AndroidUtilities.bold());
-            showAllSongsBtn.setTextColor(getAccentColor());
-            showAllSongsBtn.setGravity(Gravity.CENTER);
-            showAllSongsBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(9), AndroidUtilities.dp(16), AndroidUtilities.dp(9));
-            showAllSongsBtn.setClickable(true);
-            showAllSongsBtn.setFocusable(true);
-            showAllSongsBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            showAllSongsBtn.setVisibility(View.GONE);
-            showAllSongsBtn.setOnClickListener(new View.OnClickListener() {
+            showAllSongsBtn = createActionCell(context, isRu ? "Показать все" : "Show All", new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     presentFragment(new FullTopSongsActivity(selectedSongsTab, selectedCustomDate));
                 }
             });
-            container.addView(showAllSongsBtn, LayoutHelper.createLinear(MP, WC, 0, 10, 0, 0));
+            showAllSongsBtn.setVisibility(View.GONE);
+            container.addView(showAllSongsBtn, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, container);
+        }
+
+        private String getSongTabLabel(boolean isRu) {
+            if (selectedSongsTab == SONGS_TAB_CUSTOM_DATE) {
+                return formatDateChip(selectedCustomDate, isRu);
+            }
+            return selectedSongsTab == SONGS_TAB_TODAY ? (isRu ? "За сегодня" : "Today") : (isRu ? "За все время" : "All time");
         }
 
         private void buildFavoriteArtistsCard(final Context context, LinearLayout parent) {
             final boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(10));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Любимые исполнители" : "Favorite Artists");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            final TextView artistTabChip = new TextView(context);
-            final String[] artistTabNames = isRu ? new String[]{"За месяц ▾", "За все время ▾"} : new String[]{"This month ▾", "All time ▾"};
-            artistTabChip.setText(artistTabNames[selectedArtistsTab]);
-            artistTabChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            artistTabChip.setTypeface(AndroidUtilities.bold());
-            artistTabChip.setTextColor(getAccentColor());
-            artistTabChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            artistTabChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-            artistTabChip.setGravity(Gravity.CENTER);
+            final String[] artistTabNames = isRu ? new String[]{"За месяц", "За все время"} : new String[]{"This month", "All time"};
+            final TextView artistTabChip = createHeaderChip(context, artistTabNames[selectedArtistsTab] + " ▾");
             artistTabChip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(final View v) {
-                    String[] items = isRu ? new String[]{"За месяц", "За все время"} : new String[]{"This month", "All time"};
-                    showCustomDropdown(context, v, items, selectedArtistsTab, new OnDropdownSelectedListener() {
+                    showCustomDropdown(context, v, artistTabNames, selectedArtistsTab, new OnDropdownSelectedListener() {
                         @Override
                         public void onSelected(int index) {
                             selectedArtistsTab = index;
-                            artistTabChip.setText(artistTabNames[selectedArtistsTab]);
+                            artistTabChip.setText(artistTabNames[selectedArtistsTab] + " ▾");
                             updateFavoriteArtists();
                         }
                     });
                 }
             });
-            headerRow.addView(artistTabChip, LayoutHelper.createLinear(WC, WC));
-            container.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+            container.addView(createHeaderWithChipsRow(context, isRu ? "Любимые исполнители" : "Favorite Artists", artistTabChip), LayoutHelper.createLinear(MP, WC));
 
             emptyFavoriteArtistsTv = new TextView(context);
             emptyFavoriteArtistsTv.setText(isRu ? "Пока нет данных об исполнителях." : "No artist statistics yet.");
             emptyFavoriteArtistsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            emptyFavoriteArtistsTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            emptyFavoriteArtistsTv.setTextColor(getTextSecondaryColor());
             emptyFavoriteArtistsTv.setGravity(Gravity.CENTER);
-            emptyFavoriteArtistsTv.setPadding(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16));
+            emptyFavoriteArtistsTv.setPadding(0, AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18));
             container.addView(emptyFavoriteArtistsTv);
 
             favoriteArtistsContainer = new LinearLayout(context);
             favoriteArtistsContainer.setOrientation(LinearLayout.VERTICAL);
             container.addView(favoriteArtistsContainer, LayoutHelper.createLinear(MP, WC));
 
-            showAllArtistsBtn = new TextView(context);
-            showAllArtistsBtn.setText(isRu ? "Показать всех" : "Show All");
-            showAllArtistsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-            showAllArtistsBtn.setTypeface(AndroidUtilities.bold());
-            showAllArtistsBtn.setTextColor(getAccentColor());
-            showAllArtistsBtn.setGravity(Gravity.CENTER);
-            showAllArtistsBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(9), AndroidUtilities.dp(16), AndroidUtilities.dp(9));
-            showAllArtistsBtn.setClickable(true);
-            showAllArtistsBtn.setFocusable(true);
-            showAllArtistsBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            showAllArtistsBtn.setVisibility(View.GONE);
-            showAllArtistsBtn.setOnClickListener(new View.OnClickListener() {
+            showAllArtistsBtn = createActionCell(context, isRu ? "Показать всех" : "Show All", new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     presentFragment(new FullTopArtistsActivity());
                 }
             });
-            container.addView(showAllArtistsBtn, LayoutHelper.createLinear(MP, WC, 0, 10, 0, 0));
+            showAllArtistsBtn.setVisibility(View.GONE);
+            container.addView(showAllArtistsBtn, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            addSection(context, parent, container);
         }
 
         private void buildCollectionsCard(Context context, LinearLayout parent) {
             final boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(4));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Подборки" : "Mixes & Playlists");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            colSwitch = new org.telegram.ui.Components.Switch(context);
-            colSwitch.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
-            colSwitch.setChecked(StatsStore.isCollectionsEnabled(), false);
-            headerRow.addView(colSwitch, LayoutHelper.createLinear(37, 20));
-
-            headerRow.setClickable(true);
-            headerRow.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-            headerRow.setOnClickListener(new View.OnClickListener() {
+            colCheck = new TextCheckCell(context);
+            colCheck.setBackground(Theme.getSelectorDrawable(false));
+            int mixIcon = getResDrawable("filled_widget_music", "msg_filled_data_music", "files_music");
+            if (mixIcon != 0) {
+                colCheck.setColorfullIcon(0xFF8B5CF6, mixIcon);
+            }
+            colCheck.setTextAndCheck(isRu ? "Подборки" : "Mixes & Playlists", StatsStore.isCollectionsEnabled(), false);
+            colCheck.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    boolean next = !colSwitch.isChecked();
-                    colSwitch.setChecked(next, true);
+                    boolean next = !colCheck.isChecked();
+                    colCheck.setChecked(next);
                     StatsStore.setCollectionsEnabled(next);
                     updateCollectionsCard();
                 }
             });
-            container.addView(headerRow, LayoutHelper.createLinear(MP, WC));
-
-            colDescTv = new TextView(context);
-            colDescTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-            colDescTv.setTextColor(getTextSecondaryColor());
-            colDescTv.setPadding(0, 0, 0, AndroidUtilities.dp(10));
-            container.addView(colDescTv, LayoutHelper.createLinear(MP, WC));
+            container.addView(colCheck, LayoutHelper.createLinear(MP, WC));
 
             colTilesContainer = new LinearLayout(context);
             colTilesContainer.setOrientation(LinearLayout.VERTICAL);
             container.addView(colTilesContainer, LayoutHelper.createLinear(MP, WC));
 
-            // Tile 1: Любимые
-            LinearLayout tileWeekly = new LinearLayout(context);
-            tileWeekly.setOrientation(LinearLayout.HORIZONTAL);
-            tileWeekly.setGravity(Gravity.CENTER_VERTICAL);
-            tileWeekly.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
-            tileWeekly.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            tileWeekly.setClickable(true);
-            tileWeekly.setFocusable(true);
-
-            TextView iconWeekly = new TextView(context);
-            iconWeekly.setText("🔥");
-            iconWeekly.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            iconWeekly.setPadding(0, 0, AndroidUtilities.dp(12), 0);
-            tileWeekly.addView(iconWeekly);
-
-            LinearLayout colWText = new LinearLayout(context);
-            colWText.setOrientation(LinearLayout.VERTICAL);
-            TextView titleW = new TextView(context);
-            titleW.setText(isRu ? "Любимые" : "Favorites");
-            titleW.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            titleW.setTypeface(AndroidUtilities.bold());
-            titleW.setTextColor(getTextPrimaryColor());
-            colWText.addView(titleW);
-
-            weeklyCountTv = new TextView(context);
-            weeklyCountTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            weeklyCountTv.setTextColor(getTextSecondaryColor());
-            colWText.addView(weeklyCountTv);
-            tileWeekly.addView(colWText, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            TextView arrowW = new TextView(context);
-            arrowW.setText("›");
-            arrowW.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            arrowW.setTextColor(getTextSecondaryColor());
-            tileWeekly.addView(arrowW);
-
-            tileWeekly.setOnClickListener(new View.OnClickListener() {
+            weeklyCell = createCell(context);
+            weeklyCell.setText(isRu ? "Любимые" : "Favorites", true);
+            int fireIcon = getResDrawable("filled_fire", "msg_mini_fireon");
+            if (fireIcon != 0) {
+                weeklyCell.setColorfulIcon(0xFFFF6B35, 0xFFF7931E, fireIcon);
+            }
+            weeklyCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     presentFragment(new FullCollectionActivity(0));
                 }
             });
-            colTilesContainer.addView(tileWeekly, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
+            colTilesContainer.addView(weeklyCell, LayoutHelper.createLinear(MP, WC));
 
-            // Tile 2: Прошлое
-            LinearLayout tilePast = new LinearLayout(context);
-            tilePast.setOrientation(LinearLayout.HORIZONTAL);
-            tilePast.setGravity(Gravity.CENTER_VERTICAL);
-            tilePast.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
-            tilePast.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            tilePast.setClickable(true);
-            tilePast.setFocusable(true);
-
-            TextView iconPast = new TextView(context);
-            iconPast.setText("⏳");
-            iconPast.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            iconPast.setPadding(0, 0, AndroidUtilities.dp(12), 0);
-            tilePast.addView(iconPast);
-
-            LinearLayout colPText = new LinearLayout(context);
-            colPText.setOrientation(LinearLayout.VERTICAL);
-            TextView titleP = new TextView(context);
-            titleP.setText(isRu ? "Прошлое" : "Flashback");
-            titleP.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            titleP.setTypeface(AndroidUtilities.bold());
-            titleP.setTextColor(getTextPrimaryColor());
-            colPText.addView(titleP);
-
-            pastCountTv = new TextView(context);
-            pastCountTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            pastCountTv.setTextColor(getTextSecondaryColor());
-            colPText.addView(pastCountTv);
-            tilePast.addView(colPText, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            TextView arrowP = new TextView(context);
-            arrowP.setText("›");
-            arrowP.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            arrowP.setTextColor(getTextSecondaryColor());
-            tilePast.addView(arrowP);
-
-            tilePast.setOnClickListener(new View.OnClickListener() {
+            pastCell = createCell(context);
+            pastCell.setText(isRu ? "Прошлое" : "Flashback", false);
+            int clockIcon = getResDrawable("menu_premium_clock", "msg_stories_timer");
+            if (clockIcon != 0) {
+                pastCell.setColorfulIcon(0xFF6366F1, 0xFF8B5CF6, clockIcon);
+            }
+            pastCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     presentFragment(new FullCollectionActivity(1));
                 }
             });
-            colTilesContainer.addView(tilePast, LayoutHelper.createLinear(MP, WC));
+            colTilesContainer.addView(pastCell, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            parent.addView(container, LayoutHelper.createLinear(MP, WC));
+            colDescCell = createFooterCell(context, "");
+            parent.addView(colDescCell, LayoutHelper.createLinear(MP, WC));
             updateCollectionsCard();
         }
 
         private void updateCollectionsCard() {
-            if (colDescTv == null || colTilesContainer == null) return;
+            if (colDescCell == null || colTilesContainer == null) return;
             boolean isRu = isRussian();
             boolean enabled = StatsStore.isCollectionsEnabled();
 
-            if (colSwitch != null && colSwitch.isChecked() != enabled) {
-                colSwitch.setChecked(enabled, false);
+            if (colCheck != null && colCheck.isChecked() != enabled) {
+                colCheck.setChecked(enabled);
             }
-
+            if (colCheck != null) {
+                colCheck.setDivider(enabled);
+            }
             if (!enabled) {
-                colDescTv.setText(isRu
+                colDescCell.setText(isRu
                     ? "Включите подборки, чтобы плагин сохранял ссылки на треки и автоматически собирал плейлисты."
                     : "Enable collections so the plugin saves track links and generates playlists.");
                 colTilesContainer.setVisibility(View.GONE);
             } else {
-                colDescTv.setText(isRu
+                colDescCell.setText(isRu
                     ? "Персональные плейлисты из вашей истории прослушивания"
                     : "Personal playlists from your listening history");
                 colTilesContainer.setVisibility(View.VISIBLE);
@@ -5030,13 +4569,11 @@ public static StatsStore getInstance(long accountKey) {
                 int wCount = (wList != null) ? wList.size() : 0;
                 int pCount = (pList != null) ? pList.size() : 0;
 
-                if (weeklyCountTv != null) {
-                    String sub = StatsStore.formatTracksCount(wCount, isRu) + (isRu ? " • Часто играли за 7 дней" : " • Most played in 7 days");
-                    weeklyCountTv.setText(sub);
+                if (weeklyCell != null) {
+                    setRowSubtitle(weeklyCell, StatsStore.formatTracksCount(wCount, isRu) + (isRu ? " • Часто играли за 7 дней" : " • Most played in 7 days"));
                 }
-                if (pastCountTv != null) {
-                    String sub = StatsStore.formatTracksCount(pCount, isRu) + (isRu ? " • Забытые фавориты" : " • Forgotten favorites");
-                    pastCountTv.setText(sub);
+                if (pastCell != null) {
+                    setRowSubtitle(pastCell, StatsStore.formatTracksCount(pCount, isRu) + (isRu ? " • Забытые фавориты" : " • Forgotten favorites"));
                 }
             }
         }
@@ -5044,27 +4581,19 @@ public static StatsStore getInstance(long accountKey) {
         private void buildRecordsCard(Context context, LinearLayout parent) {
             boolean isRu = isRussian();
             LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Личные рекорды" : "Personal Records");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            container.addView(titleTv, LayoutHelper.createLinear(MP, WC));
+            container.addView(createHeaderCell(context, isRu ? "Личные рекорды" : "Personal Records"), LayoutHelper.createLinear(MP, WC));
 
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(4), AndroidUtilities.dp(21), AndroidUtilities.dp(16));
 
-            // Left tile: Tracks record
             LinearLayout tracksTile = new LinearLayout(context);
             tracksTile.setOrientation(LinearLayout.VERTICAL);
-            tracksTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            tracksTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
             tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTracksValTv = new TextView(context);
-            recordTracksValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+            recordTracksValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
             recordTracksValTv.setTypeface(AndroidUtilities.bold());
             recordTracksValTv.setTextColor(getAccentColor());
             tracksTile.addView(recordTracksValTv);
@@ -5078,24 +4607,21 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.addView(tracksLabel);
 
             recordTracksDateTv = new TextView(context);
-            recordTracksDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            recordTracksDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
             recordTracksDateTv.setTextColor(getTextSecondaryColor());
             recordTracksDateTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             tracksTile.addView(recordTracksDateTv);
 
             row.addView(tracksTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            row.addView(new View(context), LayoutHelper.createLinear(10, MP));
 
-            View spacer = new View(context);
-            row.addView(spacer, LayoutHelper.createLinear(10, MP));
-
-            // Right tile: Time record
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
+            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
             timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTimeValTv = new TextView(context);
-            recordTimeValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+            recordTimeValTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
             recordTimeValTv.setTypeface(AndroidUtilities.bold());
             recordTimeValTv.setTextColor(getAccentColor());
             timeTile.addView(recordTimeValTv);
@@ -5109,7 +4635,7 @@ public static StatsStore getInstance(long accountKey) {
             timeTile.addView(timeLabel);
 
             recordTimeDateTv = new TextView(context);
-            recordTimeDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            recordTimeDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
             recordTimeDateTv.setTextColor(getTextSecondaryColor());
             recordTimeDateTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             timeTile.addView(recordTimeDateTv);
@@ -5117,113 +4643,89 @@ public static StatsStore getInstance(long accountKey) {
             row.addView(timeTile, new LinearLayout.LayoutParams(0, WC, 1.0f));
             container.addView(row, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
-        }
-
-        private void buildAllTimeCard(Context context, LinearLayout parent) {
-            boolean isRu = isRussian();
-            LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Общая статистика" : "All-Time Totals");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            container.addView(titleTv, LayoutHelper.createLinear(MP, WC));
-
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-
-            // Col 1: Total Time
-            LinearLayout col1 = createStatColumn(context, isRu ? "Всего времени" : "Total Time");
-            totalTimeValTv = (TextView) col1.getChildAt(1);
-            totalTimeValTv.setTextColor(getAccentColor());
-            row.addView(col1, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            // Col 2: Total Tracks
-            LinearLayout col2 = createStatColumn(context, isRu ? "Всего треков" : "Total Tracks");
-            totalTracksValTv = (TextView) col2.getChildAt(1);
-            totalTracksValTv.setTextColor(getAccentColor());
-            row.addView(col2, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            // Col 3: Active Days
-            LinearLayout col3 = createStatColumn(context, isRu ? "Дней с музыкой" : "Active Days");
-            totalDaysValTv = (TextView) col3.getChildAt(1);
-            totalDaysValTv.setTextColor(getAccentColor());
-            row.addView(col3, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            container.addView(row, LayoutHelper.createLinear(MP, WC));
-
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
-        }
-
-        private void buildShareBannerCard(Context context, LinearLayout parent) {
-            boolean isRu = isRussian();
-            LinearLayout container = createSectionContainer(context);
-            container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(isRu ? "Поделиться статистикой" : "Share Stats");
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setPadding(0, 0, 0, AndroidUtilities.dp(4));
-            container.addView(titleTv, LayoutHelper.createLinear(MP, WC));
-
-            TextView descTv = new TextView(context);
-            descTv.setText(isRu ? "Создайте красивую карточку со своими музыкальными итогами и поделитесь с друзьями" : "Create a stylish card with your music highlights to share with friends");
-            descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            descTv.setTextColor(getTextSecondaryColor());
-            descTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            container.addView(descTv, LayoutHelper.createLinear(MP, WC));
-
-            TextView shareBtn = new TextView(context);
-            shareBtn.setText(isRu ? "Создать карточку статистики ›" : "Create Share Card ›");
-            shareBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-            shareBtn.setTypeface(AndroidUtilities.bold());
-            shareBtn.setTextColor(getAccentColor());
-            shareBtn.setGravity(Gravity.CENTER);
-            shareBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(11), AndroidUtilities.dp(16), AndroidUtilities.dp(11));
-            shareBtn.setClickable(true);
-            shareBtn.setFocusable(true);
-            shareBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            shareBtn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    presentFragment(new ShareStatsActivity());
-                }
-            });
-            container.addView(shareBtn, LayoutHelper.createLinear(MP, WC));
-
-            parent.addView(container, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 16));
+            addSection(context, parent, container);
         }
 
         private LinearLayout createStatColumn(Context context, String label) {
             LinearLayout col = new LinearLayout(context);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER);
+            col.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            col.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12));
 
             TextView lbl = new TextView(context);
             lbl.setText(label);
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            lbl.setTypeface(Typeface.DEFAULT_BOLD);
+            lbl.setTypeface(AndroidUtilities.bold());
             lbl.setTextColor(getTextSecondaryColor());
             lbl.setGravity(Gravity.CENTER);
+            lbl.setSingleLine(true);
             col.addView(lbl);
 
             TextView val = new TextView(context);
-            val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-            val.setTypeface(Typeface.DEFAULT_BOLD);
-            val.setTextColor(getTextPrimaryColor());
+            val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            val.setTypeface(AndroidUtilities.bold());
+            val.setTextColor(getAccentColor());
             val.setGravity(Gravity.CENTER);
-            val.setPadding(0, AndroidUtilities.dp(3), 0, 0);
+            val.setPadding(0, AndroidUtilities.dp(4), 0, 0);
             col.addView(val);
 
             return col;
         }
 
+        private void buildAllTimeCard(Context context, LinearLayout parent) {
+            boolean isRu = isRussian();
+            LinearLayout container = createSectionContainer(context);
+            container.addView(createHeaderCell(context, isRu ? "Общая статистика" : "All-Time Totals"), LayoutHelper.createLinear(MP, WC));
+
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(4), AndroidUtilities.dp(21), AndroidUtilities.dp(16));
+
+            LinearLayout col1 = createStatColumn(context, isRu ? "Всего времени" : "Total Time");
+            totalTimeValTv = (TextView) col1.getChildAt(1);
+            row.addView(col1, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            row.addView(new View(context), LayoutHelper.createLinear(8, MP));
+
+            LinearLayout col2 = createStatColumn(context, isRu ? "Всего треков" : "Total Tracks");
+            totalTracksValTv = (TextView) col2.getChildAt(1);
+            row.addView(col2, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            row.addView(new View(context), LayoutHelper.createLinear(8, MP));
+
+            LinearLayout col3 = createStatColumn(context, isRu ? "Дней с музыкой" : "Active Days");
+            totalDaysValTv = (TextView) col3.getChildAt(1);
+            row.addView(col3, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            container.addView(row, LayoutHelper.createLinear(MP, WC));
+            addSection(context, parent, container);
+        }
+
+        private void buildShareBannerCard(Context context, LinearLayout parent) {
+            boolean isRu = isRussian();
+            LinearLayout container = createSectionContainer(context);
+            container.addView(createHeaderCell(context, isRu ? "Поделиться статистикой" : "Share Stats"), LayoutHelper.createLinear(MP, WC));
+
+            TextCell shareCell = createCell(context);
+            shareCell.setText(isRu ? "Создать карточку статистики" : "Create Share Card", false);
+            int shareIcon = getResDrawable("msg_share_filled", "msg_share");
+            if (shareIcon != 0) {
+                shareCell.setColorfulIcon(0xFF3B82F6, 0xFF6366F1, shareIcon);
+            }
+            setRowSubtitle(shareCell, isRu ? "Карточка с итогами для друзей" : "Stylish music highlights card");
+            shareCell.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    presentFragment(new ShareStatsActivity());
+                }
+            });
+            container.addView(shareCell, LayoutHelper.createLinear(MP, WC));
+            parent.addView(container, LayoutHelper.createLinear(MP, WC));
+            parent.addView(createFooterCell(context, isRu
+                ? "Создайте красивую карточку со своими музыкальными итогами и поделитесь с друзьями"
+                : "Create a stylish card with your music highlights to share with friends"), LayoutHelper.createLinear(MP, WC));
+        }
         public void refreshAllUI() {
             StatsTracker.getInstance().flushActiveTimeToStore();
             updateStreakCard();
@@ -5255,7 +4757,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (active) {
                     nowPlayingBox.setVisibility(View.VISIBLE);
                     String desc = StatsTracker.getInstance().getCurrentPlayingTrackDesc();
-                    nowPlayingTv.setText((isRu ? "Сейчас играет: " : "Now playing: ") + desc + "  ›");
+                    nowPlayingTv.setText((isRu ? "Сейчас играет: " : "Now playing: ") + desc);
                 } else {
                     nowPlayingBox.setVisibility(View.GONE);
                 }
@@ -5518,8 +5020,10 @@ public static StatsStore getInstance(long accountKey) {
                 showAllSongsBtn.setVisibility(topSongs.isEmpty() ? View.GONE : View.VISIBLE);
             }
 
-            topSongsContainer.removeAllViews();
-            if (topSongs.isEmpty()) return;
+            if (topSongs.isEmpty()) {
+                topSongsContainer.removeAllViews();
+                return;
+            }
 
             int maxPlays = 1;
             for (SongItem s : topSongs) {
@@ -5527,99 +5031,52 @@ public static StatsStore getInstance(long accountKey) {
                 if (p > maxPlays) maxPlays = p;
             }
 
+            if (topSongsContainer.getChildCount() == topSongs.size()) {
+                boolean canReuse = true;
+                for (int i = 0; i < topSongs.size(); i++) {
+                    View v = topSongsContainer.getChildAt(i);
+                    SongRowHolder h = (v != null && v.getTag() instanceof SongRowHolder) ? (SongRowHolder) v.getTag() : null;
+                    if (h == null || !h.title.equals(topSongs.get(i).title) || !h.artist.equals(topSongs.get(i).artist)) {
+                        canReuse = false;
+                        break;
+                    }
+                }
+                if (canReuse) {
+                    for (int i = 0; i < topSongs.size(); i++) {
+                        SongItem s = topSongs.get(i);
+                        SongRowHolder h = (SongRowHolder) topSongsContainer.getChildAt(i).getTag();
+                        h.bindSong(i, s, maxPlays, isRu, true, true);
+                    }
+                    return;
+                }
+            }
+
+            topSongsContainer.removeAllViews();
             for (int i = 0; i < topSongs.size(); i++) {
                 final SongItem s = topSongs.get(i);
-                final int plays = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
-                LinearLayout wrap = new LinearLayout(context);
-                wrap.setOrientation(LinearLayout.VERTICAL);
-                wrap.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
+                SongRowHolder holder = SongRowHolder.create(context, s.title, s.artist);
+                holder.bindSong(i, s, maxPlays, isRu, true, true);
+                View row = holder.root;
 
-                LinearLayout itemRow = new LinearLayout(context);
-                itemRow.setOrientation(LinearLayout.HORIZONTAL);
-                itemRow.setGravity(Gravity.CENTER_VERTICAL);
-
-                // Rank
-                TextView rankTv = new TextView(context);
-                rankTv.setText(String.valueOf(i + 1));
-                rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                rankTv.setTypeface(AndroidUtilities.bold());
-                rankTv.setTextColor(i < 3 ? getAccentColor() : getTextSecondaryColor());
-                rankTv.setMinWidth(AndroidUtilities.dp(24));
-                itemRow.addView(rankTv, LayoutHelper.createLinear(WC, WC, 0, 0, 8, 0));
-
-                // Title & Artist
-                LinearLayout textCol = new LinearLayout(context);
-                textCol.setOrientation(LinearLayout.VERTICAL);
-
-                boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
-                TextView titleTv = new TextView(context);
-                titleTv.setText((isPlaying ? "▶ " : "") + s.title);
-                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                titleTv.setTypeface(AndroidUtilities.bold());
-                titleTv.setTextColor(isPlaying ? 0xFF10B981 : getTextPrimaryColor());
-                titleTv.setSingleLine(true);
-                titleTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(titleTv);
-
-                TextView artistTv = new TextView(context);
-                String subText = s.artist;
-                if (plays > 0) {
-                    subText += " • " + plays + (isRu ? " прослуш." : " plays");
-                }
-                artistTv.setText(subText);
-                artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                artistTv.setTextColor(isPlaying ? 0xFF10B981 : getTextSecondaryColor());
-                artistTv.setSingleLine(true);
-                artistTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(artistTv);
-
-                itemRow.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                // Value on right
-                TextView countTv = new TextView(context);
-                countTv.setText(formatTrackDuration(s.listenTimeSec));
-                countTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                countTv.setTextColor(getTextSecondaryColor());
-                countTv.setTypeface(AndroidUtilities.bold());
-                countTv.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
-                itemRow.addView(countTv);
-
-                wrap.addView(itemRow, LayoutHelper.createLinear(MP, WC));
-
-                // Meter bar below
-                float share = Math.max(0.04f, Math.min(1.0f, (float) plays / (float) maxPlays));
-                LinearLayout meter = new LinearLayout(context);
-                meter.setOrientation(LinearLayout.HORIZONTAL);
-                meter.setWeightSum(1.0f);
-                View fill = new View(context);
-                fill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2), getAccentColor()));
-                meter.addView(fill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), share));
-                if (share < 1.0f) {
-                    meter.addView(new View(context), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 1.0f - share));
-                }
-                wrap.addView(meter, LayoutHelper.createLinear(MP, 3, 32, 5, 0, 0));
-
-                wrap.setTag(new SongRowHolder(s.title, s.artist, titleTv, artistTv, countTv));
                 final String fTitle = s.title;
                 final String fArtist = s.artist;
                 final long fDur = s.trackDurationSec;
                 final Context fCtx = context;
-                wrap.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                wrap.setOnClickListener(new View.OnClickListener() {
+                row.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         showTrackStatsDialog(fTitle, fArtist, fDur, fCtx);
                     }
                 });
                 final SongItem finalSong = s;
-                wrap.setOnLongClickListener(new View.OnLongClickListener() {
+                row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override
                     public boolean onLongClick(View v) {
                         showTrackOptions(MusicStatsActivity.this, v, finalSong, fCtx);
                         return true;
                     }
                 });
-                topSongsContainer.addView(wrap);
+                topSongsContainer.addView(row, LayoutHelper.createLinear(MP, WC));
             }
         }
 
@@ -5659,91 +5116,49 @@ public static StatsStore getInstance(long accountKey) {
                 showAllArtistsBtn.setVisibility(artists.isEmpty() ? View.GONE : View.VISIBLE);
             }
 
-            favoriteArtistsContainer.removeAllViews();
-            if (artists.isEmpty()) return;
+            if (artists.isEmpty()) {
+                favoriteArtistsContainer.removeAllViews();
+                return;
+            }
 
             long maxSec = 1;
             for (ArtistItem a : artists) {
                 if (a.totalSeconds > maxSec) maxSec = a.totalSeconds;
             }
 
+            if (favoriteArtistsContainer.getChildCount() == artists.size()) {
+                boolean canReuse = true;
+                for (int i = 0; i < artists.size(); i++) {
+                    View v = favoriteArtistsContainer.getChildAt(i);
+                    ArtistRowHolder h = (v != null && v.getTag() instanceof ArtistRowHolder) ? (ArtistRowHolder) v.getTag() : null;
+                    if (h == null || !h.artist.equals(artists.get(i).artist)) {
+                        canReuse = false;
+                        break;
+                    }
+                }
+                if (canReuse) {
+                    for (int i = 0; i < artists.size(); i++) {
+                        ArtistItem a = artists.get(i);
+                        ArtistRowHolder h = (ArtistRowHolder) favoriteArtistsContainer.getChildAt(i).getTag();
+                        h.bindArtist(i, a, maxSec, isRu, true, true);
+                    }
+                    return;
+                }
+            }
+
+            favoriteArtistsContainer.removeAllViews();
             for (int i = 0; i < artists.size(); i++) {
                 final ArtistItem a = artists.get(i);
-                LinearLayout wrap = new LinearLayout(context);
-                wrap.setOrientation(LinearLayout.VERTICAL);
-                wrap.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
-
-                LinearLayout itemRow = new LinearLayout(context);
-                itemRow.setOrientation(LinearLayout.HORIZONTAL);
-                itemRow.setGravity(Gravity.CENTER_VERTICAL);
-
-                // Rank
-                TextView rankTv = new TextView(context);
-                rankTv.setText(String.valueOf(i + 1));
-                rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                rankTv.setTypeface(AndroidUtilities.bold());
-                rankTv.setTextColor(i < 3 ? getAccentColor() : getTextSecondaryColor());
-                rankTv.setMinWidth(AndroidUtilities.dp(24));
-                itemRow.addView(rankTv, LayoutHelper.createLinear(WC, WC, 0, 0, 8, 0));
-
-                // Name & sub
-                LinearLayout textCol = new LinearLayout(context);
-                textCol.setOrientation(LinearLayout.VERTICAL);
-
-                boolean isPlaying = isCurrentlyPlayingArtist(a.artist);
-                TextView nameTv = new TextView(context);
-                nameTv.setText((isPlaying ? "▶ " : "") + a.artist);
-                nameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                nameTv.setTypeface(AndroidUtilities.bold());
-                nameTv.setTextColor(isPlaying ? 0xFF10B981 : getTextPrimaryColor());
-                nameTv.setSingleLine(true);
-                nameTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(nameTv);
-
-                TextView countTv = new TextView(context);
-                countTv.setText(formatArtistSub(a, isRu));
-                countTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                countTv.setTextColor(isPlaying ? 0xFF10B981 : getTextSecondaryColor());
-                countTv.setSingleLine(true);
-                countTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(countTv);
-
-                itemRow.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                // Total listening time badge
-                TextView timeTv = new TextView(context);
-                timeTv.setText(formatTrackDuration(a.totalSeconds));
-                timeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                timeTv.setTextColor(getTextSecondaryColor());
-                timeTv.setTypeface(AndroidUtilities.bold());
-                timeTv.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
-                itemRow.addView(timeTv);
-
-                wrap.addView(itemRow, LayoutHelper.createLinear(MP, WC));
-
-                // Meter bar below
-                float share = Math.max(0.04f, Math.min(1.0f, (float) a.totalSeconds / (float) maxSec));
-                LinearLayout meter = new LinearLayout(context);
-                meter.setOrientation(LinearLayout.HORIZONTAL);
-                meter.setWeightSum(1.0f);
-                View fill = new View(context);
-                fill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2), getAccentColor()));
-                meter.addView(fill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), share));
-                if (share < 1.0f) {
-                    meter.addView(new View(context), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 1.0f - share));
-                }
-                wrap.addView(meter, LayoutHelper.createLinear(MP, 3, 32, 5, 0, 0));
-
-                wrap.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+                ArtistRowHolder holder = ArtistRowHolder.create(context, a.artist);
+                holder.bindArtist(i, a, maxSec, isRu, true, true);
                 final String finalArtistName = a.artist;
-                wrap.setOnClickListener(new View.OnClickListener() {
+                holder.root.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        showArtistStatsDialog(finalArtistName, context);
+                        showArtistStatsDialog(finalArtistName, v.getContext());
                     }
                 });
-                wrap.setTag(new ArtistRowHolder(a.artist, nameTv, timeTv, countTv));
-                favoriteArtistsContainer.addView(wrap);
+                favoriteArtistsContainer.addView(holder.root, LayoutHelper.createLinear(MP, WC));
             }
         }
 
@@ -5772,25 +5187,16 @@ public static StatsStore getInstance(long accountKey) {
             String maxTimeDate = StatsStore.getInstance().getMaxDaySecondsDate();
 
             if (recordTracksValTv != null) {
-                recordTracksValTv.setText(maxTracks > 0 ? formatTracksCount(maxTracks, isRu) : (isRu ? "Пока нет данных" : "No data yet"));
+                recordTracksValTv.setText(maxTracks > 0 ? formatTracksCount(maxTracks, isRu) : (isRu ? "Нет данных" : "No data"));
             }
             if (recordTracksDateTv != null) {
-                if (!TextUtils.isEmpty(maxTracksDate)) {
-                    recordTracksDateTv.setText(formatRecordDate(maxTracksDate, isRu));
-                } else {
-                    recordTracksDateTv.setText("—");
-                }
+                recordTracksDateTv.setText(!TextUtils.isEmpty(maxTracksDate) ? formatRecordDate(maxTracksDate, isRu) : "—");
             }
-
             if (recordTimeValTv != null) {
-                recordTimeValTv.setText(maxTime > 0 ? formatDuration(maxTime, isRu) : (isRu ? "Пока нет данных" : "No data yet"));
+                recordTimeValTv.setText(maxTime > 0 ? formatDuration(maxTime, isRu) : (isRu ? "Нет данных" : "No data"));
             }
             if (recordTimeDateTv != null) {
-                if (!TextUtils.isEmpty(maxTimeDate)) {
-                    recordTimeDateTv.setText(formatRecordDate(maxTimeDate, isRu));
-                } else {
-                    recordTimeDateTv.setText("—");
-                }
+                recordTimeDateTv.setText(!TextUtils.isEmpty(maxTimeDate) ? formatRecordDate(maxTimeDate, isRu) : "—");
             }
         }
 
@@ -5808,153 +5214,6 @@ public static StatsStore getInstance(long accountKey) {
             }
             if (totalDaysValTv != null) {
                 totalDaysValTv.setText(String.valueOf(totDays));
-            }
-        }
-
-        public static TextView createSectionHeader(Context context, String title) {
-            TextView tv = new TextView(context);
-            tv.setText(title != null ? title.toUpperCase(Locale.getDefault()) : "");
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            tv.setTypeface(AndroidUtilities.bold());
-            tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
-            tv.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
-            return tv;
-        }
-
-        public static int getCardRadiusDp() {
-            try {
-                float c = com.exteragram.messenger.ExteraConfig.getAvatarCorners();
-                if (c > 0) {
-                    return Math.max(10, Math.min(22, Math.round(c * 1.35f)));
-                }
-            } catch (Throwable ignored) {}
-            return 14;
-        }
-
-        public static LinearLayout createSectionContainer(Context context) {
-            LinearLayout container = new LinearLayout(context);
-            container.setOrientation(LinearLayout.VERTICAL);
-            container.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(getCardRadiusDp()), getCardBgColor()));
-            container.setClipToOutline(true);
-            return container;
-        }
-
-        public static View createDivider(Context context, int leftMarginDp) {
-            View divider = new View(context);
-            divider.setBackgroundColor(getDividerColor());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MP, 1);
-            lp.leftMargin = AndroidUtilities.dp(leftMarginDp);
-            divider.setLayoutParams(lp);
-            return divider;
-        }
-
-        public static LinearLayout createSettingsCell(Context context, String title, String value, boolean hasArrow, View.OnClickListener onClick) {
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(AndroidUtilities.dp(50));
-            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(8), AndroidUtilities.dp(18), AndroidUtilities.dp(8));
-            if (onClick != null) {
-                row.setClickable(true);
-                row.setFocusable(true);
-                row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
-                row.setOnClickListener(onClick);
-            }
-
-            TextView titleTv = new TextView(context);
-            titleTv.setText(title);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            titleTv.setTextColor(getTextPrimaryColor());
-            titleTv.setSingleLine(true);
-            titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            row.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            if (!TextUtils.isEmpty(value)) {
-                TextView valTv = new TextView(context);
-                valTv.setText(value);
-                valTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                valTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
-                valTv.setTag("val");
-                row.addView(valTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
-            }
-
-            if (hasArrow) {
-                TextView arrowTv = new TextView(context);
-                arrowTv.setText("›");
-                arrowTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-                arrowTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-                arrowTv.setPadding(AndroidUtilities.dp(6), 0, 0, AndroidUtilities.dp(2));
-                row.addView(arrowTv, LayoutHelper.createLinear(WC, WC));
-            }
-
-            return row;
-        }
-
-        public static TextView createCardHeader(Context context, String title) {
-            TextView tv = new TextView(context);
-            tv.setText(getModernHeaderTitle(title, isRussian()));
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
-            tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
-            tv.setPadding(0, 0, 0, AndroidUtilities.dp(8));
-            return tv;
-        }
-
-        public static String getModernHeaderTitle(String rawTitle, boolean isRu) {
-            if (rawTitle == null) return "";
-            if (rawTitle.contains("УДАРНЫЙ") || rawTitle.contains("STREAK")) {
-                return isRu ? "Ударный режим" : "Streak";
-            }
-            if (rawTitle.contains("СЕГОДНЯ") || rawTitle.contains("TODAY")) {
-                return isRu ? "Сегодня" : "Today";
-            }
-            if (rawTitle.contains("ГРАФИК") || rawTitle.contains("CHART") || rawTitle.contains("АКТИВНОСТ")) {
-                return isRu ? "График активности" : "Activity Chart";
-            }
-            if (rawTitle.contains("ТОП ПЕСЕН") || rawTitle.contains("TOP TRACKS")) {
-                return isRu ? "Топ песен" : "Top Tracks";
-            }
-            if (rawTitle.contains("ЛЮБИМЫЕ") || rawTitle.contains("FAVORITE")) {
-                return isRu ? "Любимые исполнители" : "Favorite Artists";
-            }
-            if (rawTitle.contains("РЕКОРД") || rawTitle.contains("RECORDS")) {
-                return isRu ? "Личные рекорды" : "Personal Records";
-            }
-            if (rawTitle.contains("ОБЩАЯ") || rawTitle.contains("TOTALS") || rawTitle.contains("ВСЁ ВРЕМЯ")) {
-                return isRu ? "Общая статистика" : "All-time Totals";
-            }
-            if (rawTitle.contains("ПОДЕЛИТЬСЯ") || rawTitle.contains("SHARE")) {
-                return isRu ? "Поделиться статистикой" : "Share Stats";
-            }
-            return rawTitle;
-        }
-
-        private LinearLayout createCardLayout(Context context) {
-            LinearLayout card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), getCardBgColor()));
-            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
-            return card;
-        }
-
-        public static TextView createFilterPill(Context context, String text) {
-            TextView tv = new TextView(context);
-            tv.setText(text);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
-            return tv;
-        }
-
-        public static void applyPillStyle(TextView tv, boolean selected) {
-            if (tv == null) return;
-            if (selected) {
-                tv.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(14), getAccentColor(), Theme.getColor(Theme.key_listSelector)));
-                tv.setTextColor(Color.WHITE);
-            } else {
-                tv.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(14), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                tv.setTextColor(getTextSecondaryColor());
             }
         }
     }
@@ -6101,7 +5360,7 @@ public static StatsStore getInstance(long accountKey) {
             float barWidth = Math.max(AndroidUtilities.dp(4), Math.min(slotWidth * 0.65f, AndroidUtilities.dp(22)));
 
             int primaryColor = MusicStatsActivity.getAccentColor();
-            int inactiveColor = Color.parseColor("#40808080");
+            int inactiveColor = (Theme.getColor(Theme.key_windowBackgroundWhiteGrayText) & 0x00FFFFFF) | 0x28000000;
 
             textPaint.setTextSize(AndroidUtilities.dp(10));
             textPaint.setTypeface(Typeface.DEFAULT);
@@ -6124,7 +5383,7 @@ public static StatsStore getInstance(long accountKey) {
                 if (i == selectedIndex || item.isToday) {
                     barPaint.setColor(primaryColor);
                 } else if (item.value > 0) {
-                    barPaint.setColor(Color.parseColor("#8050A0E0"));
+                    barPaint.setColor((primaryColor & 0x00FFFFFF) | 0x70000000);
                 } else {
                     barPaint.setColor(inactiveColor);
                 }
@@ -6164,9 +5423,12 @@ public static StatsStore getInstance(long accountKey) {
                 float tipTop = AndroidUtilities.dp(4);
 
                 rectF.set(tipLeft, tipTop, tipLeft + tipW, tipTop + tipH);
+                int tipBg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
+                if (tipBg != 0) tooltipPaint.setColor(tipBg);
                 canvas.drawRoundRect(rectF, AndroidUtilities.dp(6), AndroidUtilities.dp(6), tooltipPaint);
 
-                textPaint.setColor(Color.WHITE);
+                int tipTxtCol = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem);
+                textPaint.setColor(tipTxtCol != 0 ? tipTxtCol : Color.WHITE);
                 canvas.drawText(tipText, rectF.centerX(), tipTop + AndroidUtilities.dp(15), textPaint);
             }
         }
@@ -7369,189 +6631,67 @@ public static StatsStore getInstance(long accountKey) {
     public static void showTrackActionDialog(final SongItem s, final Context context) {
         if (s == null || context == null) return;
         final boolean isRu = isRussian();
+        CharSequence[] items = new CharSequence[]{
+            isRu ? "Выбрать из поиска Яндекс Музыки" : "Choose from Yandex Music search",
+            isRu ? "Ввести ссылку / ID вручную" : "Enter link or ID manually",
+            isRu ? "Скачать заново (автопоиск)" : "Re-download (auto search)",
+            isRu ? "Отвязать ссылку (убрать из подборок)" : "Unlink track (remove from mixes)",
+            isRu ? "Найти аудио в Telegram" : "Search Audio in Telegram",
+            isRu ? "Открыть на сайте Яндекс Музыки" : "Open on Yandex Music web",
+            isRu ? "Статистика трека" : "Track Statistics"
+        };
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(s.title);
-
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(12), AndroidUtilities.dp(20), AndroidUtilities.dp(12));
-
-        TextView artistTv = new TextView(context);
-        artistTv.setText(s.artist);
-        artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        artistTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-        artistTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-        layout.addView(artistTv);
-
-        TextView descTv = new TextView(context);
-        descTv.setText(isRu ? "Действия с треком и привязкой:" : "Track and link actions:");
-        descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        descTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-        descTv.setPadding(0, 0, 0, AndroidUtilities.dp(16));
-        layout.addView(descTv);
-
-        // 1. Выбрать трек из Яндекс Музыки
-        TextView btnSelectYm = new TextView(context);
-        btnSelectYm.setText(isRu ? "🔍 Выбрать из поиска Яндекс Музыки" : "🔍 Choose from Yandex Music search");
-        btnSelectYm.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        btnSelectYm.setTypeface(AndroidUtilities.bold());
-        btnSelectYm.setTextColor(MusicStatsActivity.getAccentColor());
-        btnSelectYm.setGravity(Gravity.CENTER);
-        btnSelectYm.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(11), AndroidUtilities.dp(14), AndroidUtilities.dp(11));
-        btnSelectYm.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnSelectYm, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
-
-        // 2. Ввести ссылку вручную
-        TextView btnManualLink = new TextView(context);
-        btnManualLink.setText(isRu ? "🔗 Ввести ссылку / ID вручную" : "🔗 Enter link or ID manually");
-        btnManualLink.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        btnManualLink.setTypeface(AndroidUtilities.bold());
-        btnManualLink.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-        btnManualLink.setGravity(Gravity.CENTER);
-        btnManualLink.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(11), AndroidUtilities.dp(14), AndroidUtilities.dp(11));
-        btnManualLink.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnManualLink, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
-
-        // 3. Скачать заново (автопоиск)
-        TextView btnRedownload = new TextView(context);
-        btnRedownload.setText(isRu ? "🔄 Скачать заново (автопоиск)" : "🔄 Re-download (auto search)");
-        btnRedownload.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        btnRedownload.setTypeface(AndroidUtilities.bold());
-        btnRedownload.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-        btnRedownload.setGravity(Gravity.CENTER);
-        btnRedownload.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(11), AndroidUtilities.dp(14), AndroidUtilities.dp(11));
-        btnRedownload.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnRedownload, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
-
-        // 4. Отвязать ссылку
-        TextView btnUnlink = new TextView(context);
-        btnUnlink.setText(isRu ? "❌ Отвязать ссылку (убрать из подборок)" : "❌ Unlink track (remove from mixes)");
-        btnUnlink.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        btnUnlink.setTextColor(0xFFEF4444);
-        btnUnlink.setGravity(Gravity.CENTER);
-        btnUnlink.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
-        btnUnlink.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnUnlink, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
-
-        // 5. Поиск в Telegram
-        TextView btnSearchTg = new TextView(context);
-        btnSearchTg.setText(isRu ? "🔍 Найти аудио в Telegram" : "🔍 Search Audio in Telegram");
-        btnSearchTg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        btnSearchTg.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-        btnSearchTg.setGravity(Gravity.CENTER);
-        btnSearchTg.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
-        btnSearchTg.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnSearchTg, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 4));
-
-        // 6. Поиск на сайте Яндекс Музыки
-        TextView btnSearchWeb = new TextView(context);
-        btnSearchWeb.setText(isRu ? "🎵 Открыть на сайте Яндекс Музыки" : "🎵 Open on Yandex Music web");
-        btnSearchWeb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        btnSearchWeb.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-        btnSearchWeb.setGravity(Gravity.CENTER);
-        btnSearchWeb.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
-        btnSearchWeb.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnSearchWeb, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 4));
-
-        // 7. Статистика трека
-        TextView btnStats = new TextView(context);
-        btnStats.setText(isRu ? "📊 Статистика трека" : "📊 Track Statistics");
-        btnStats.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        btnStats.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-        btnStats.setGravity(Gravity.CENTER);
-        btnStats.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
-        btnStats.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-        layout.addView(btnStats, LayoutHelper.createLinear(MP, WC));
-
-        builder.setView(layout);
-        builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
-        final AlertDialog dlg = builder.create();
-
-        btnSelectYm.setOnClickListener(new View.OnClickListener() {
+        builder.setTitle(s.title + (TextUtils.isEmpty(s.artist) ? "" : (" — " + s.artist)));
+        builder.setItems(items, new DialogInterface.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                showYmSearchResultsDialog(s, context);
-            }
-        });
-
-        btnManualLink.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                showManualLinkDialog(s, context);
-            }
-        });
-
-        btnRedownload.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                StatsStore.getInstance().clearSongLink(s.title, s.artist);
-                s.sourceId = "";
-                s.trackUrl = "";
-                File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "ym_tracks");
-                String safeName = (s.artist + "_" + s.title).replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ_\\-]", "_") + ".mp3";
-                File localFile = new File(cacheDir, safeName);
-                if (localFile.exists()) localFile.delete();
-                SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("music_stats_prefs", 0);
-                String ymToken = (prefs != null) ? prefs.getString("yandex_token", "") : "";
-                downloadAndPlayYmTrack(s, ymToken, localFile, context);
-            }
-        });
-
-        btnUnlink.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                StatsStore.getInstance().clearSongLink(s.title, s.artist);
-                s.sourceId = "";
-                s.trackUrl = "";
-                s.dialogId = 0L;
-                s.messageId = 0;
-                Toast.makeText(context, isRu ? "Привязка трека удалена. Трек убран из подборок." : "Track unlinked and removed from mixes.", Toast.LENGTH_SHORT).show();
-                if (FullCollectionActivity.currentRef != null && FullCollectionActivity.currentRef.get() != null) {
-                    Runnable r = FullCollectionActivity.currentRef.get().updateListRunnable;
-                    if (r != null) r.run();
+            public void onClick(DialogInterface dialog, int which) {
+                if (which == 0) {
+                    showYmSearchResultsDialog(s, context);
+                } else if (which == 1) {
+                    showManualLinkDialog(s, context);
+                } else if (which == 2) {
+                    StatsStore.getInstance().clearSongLink(s.title, s.artist);
+                    s.sourceId = "";
+                    s.trackUrl = "";
+                    File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "ym_tracks");
+                    String safeName = (s.artist + "_" + s.title).replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ_\\-]", "_") + ".mp3";
+                    File localFile = new File(cacheDir, safeName);
+                    if (localFile.exists()) localFile.delete();
+                    SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("music_stats_prefs", 0);
+                    String ymToken = (prefs != null) ? prefs.getString("yandex_token", "") : "";
+                    downloadAndPlayYmTrack(s, ymToken, localFile, context);
+                } else if (which == 3) {
+                    StatsStore.getInstance().clearSongLink(s.title, s.artist);
+                    s.sourceId = "";
+                    s.trackUrl = "";
+                    s.dialogId = 0L;
+                    s.messageId = 0;
+                    Toast.makeText(context, isRu ? "Привязка трека удалена. Трек убран из подборок." : "Track unlinked and removed from mixes.", Toast.LENGTH_SHORT).show();
+                    if (FullCollectionActivity.currentRef != null && FullCollectionActivity.currentRef.get() != null) {
+                        Runnable r = FullCollectionActivity.currentRef.get().updateListRunnable;
+                        if (r != null) r.run();
+                    }
+                } else if (which == 4) {
+                    String query = (s.artist + " " + s.title).trim();
+                    try {
+                        Browser.openUrl(context, "tg://search?query=" + Uri.encode(query));
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                    }
+                } else if (which == 5) {
+                    String query = (s.artist + " " + s.title).trim();
+                    try {
+                        Browser.openUrl(context, "https://music.yandex.ru/search?text=" + Uri.encode(query));
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                    }
+                } else if (which == 6) {
+                    showTrackStatsDialog(s.title, s.artist, s.trackDurationSec, context);
                 }
             }
         });
-
-        btnSearchTg.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                String query = (s.artist + " " + s.title).trim();
-                try {
-                    Browser.openUrl(context, "tg://search?query=" + Uri.encode(query));
-                } catch (Throwable t) {
-                    FileLog.e(t);
-                }
-            }
-        });
-
-        btnSearchWeb.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                String query = (s.artist + " " + s.title).trim();
-                try {
-                    Browser.openUrl(context, "https://music.yandex.ru/search?text=" + Uri.encode(query));
-                } catch (Throwable t) {
-                    FileLog.e(t);
-                }
-            }
-        });
-
-        btnStats.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                showTrackStatsDialog(s.title, s.artist, s.trackDurationSec, context);
-            }
-        });
-
-        dlg.show();
+        builder.setNegativeButton(isRu ? "Закрыть" : "Close", null);
+        builder.show();
     }
 
     public static void showYmSearchResultsDialog(final SongItem s, final Context context) {
@@ -7565,15 +6705,19 @@ public static StatsStore getInstance(long accountKey) {
 
         LinearLayout mainLayout = new LinearLayout(context);
         mainLayout.setOrientation(LinearLayout.VERTICAL);
-        mainLayout.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+        mainLayout.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
         LinearLayout searchRow = new LinearLayout(context);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        final EditText searchEdit = new EditText(context);
-        searchEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        searchEdit.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+        final EditTextBoldCursor searchEdit = new EditTextBoldCursor(context);
+        searchEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        searchEdit.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        searchEdit.setHintColor(Theme.getColor(Theme.key_dialogTextHint));
+        searchEdit.setCursorColor(Theme.getColor(Theme.key_dialogTextBlack));
+        searchEdit.setCursorSize(AndroidUtilities.dp(20));
+        searchEdit.setLineColors(Theme.getColor(Theme.key_windowBackgroundWhiteInputField), Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated), Theme.getColor(Theme.key_text_RedBold));
         searchEdit.setHint(isRu ? "Название трека или исполнитель" : "Track title or artist");
         String initQuery = ((s.artist != null ? s.artist : "") + " " + (s.title != null ? s.title : "")).replaceAll("[,;]", " ").replaceAll("\\s+", " ").trim();
         searchEdit.setText(initQuery);
@@ -7584,12 +6728,12 @@ public static StatsStore getInstance(long accountKey) {
         btnSearch.setText(isRu ? "Найти" : "Search");
         btnSearch.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         btnSearch.setTypeface(AndroidUtilities.bold());
-        btnSearch.setTextColor(MusicStatsActivity.getAccentColor());
+        btnSearch.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
         btnSearch.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-        btnSearch.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+        btnSearch.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
         searchRow.addView(btnSearch, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
 
-        mainLayout.addView(searchRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
+        mainLayout.addView(searchRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
 
         final ScrollView sv = new ScrollView(context);
         final LinearLayout listLayout = new LinearLayout(context);
@@ -7610,9 +6754,9 @@ public static StatsStore getInstance(long accountKey) {
 
                 listLayout.removeAllViews();
                 TextView loadingTv = new TextView(context);
-                loadingTv.setText(isRu ? "⏳ Поиск..." : "⏳ Searching...");
+                loadingTv.setText(isRu ? "Поиск..." : "Searching...");
                 loadingTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                loadingTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                loadingTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
                 loadingTv.setGravity(Gravity.CENTER);
                 loadingTv.setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
                 listLayout.addView(loadingTv, LayoutHelper.createLinear(MP, WC));
@@ -7640,7 +6784,7 @@ public static StatsStore getInstance(long accountKey) {
                                     TextView emptyTv = new TextView(context);
                                     emptyTv.setText(isRu ? "Ничего не найдено. Попробуйте изменить запрос выше." : "Nothing found. Try changing the query above.");
                                     emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                                    emptyTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                                    emptyTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
                                     emptyTv.setGravity(Gravity.CENTER);
                                     emptyTv.setPadding(0, AndroidUtilities.dp(24), 0, AndroidUtilities.dp(24));
                                     listLayout.addView(emptyTv, LayoutHelper.createLinear(MP, WC));
@@ -7672,29 +6816,10 @@ public static StatsStore getInstance(long accountKey) {
                                     long durMs = trk.optLong("durationMs", 0L);
                                     String durStr = formatTrackDuration(durMs / 1000L);
 
-                                    LinearLayout row = new LinearLayout(context);
-                                    row.setOrientation(LinearLayout.VERTICAL);
-                                    row.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
-                                    row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                                    row.setClickable(true);
-
-                                    TextView titleView = new TextView(context);
-                                    titleView.setText(fullTitle);
-                                    titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                                    titleView.setTypeface(AndroidUtilities.bold());
-                                    titleView.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-                                    titleView.setSingleLine(true);
-                                    titleView.setEllipsize(TextUtils.TruncateAt.END);
-                                    row.addView(titleView);
-
-                                    TextView subView = new TextView(context);
-                                    subView.setText(candArtists + " • " + durStr);
-                                    subView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                                    subView.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                                    subView.setSingleLine(true);
-                                    subView.setEllipsize(TextUtils.TruncateAt.END);
-                                    row.addView(subView);
-
+                                    TextCell row = new TextCell(context, 4, true);
+                                    row.setBackground(Theme.getSelectorDrawable(false));
+                                    row.setTextAndValue(fullTitle, durStr, i < maxItems - 1);
+                                    MusicStatsActivity.setRowSubtitle(row, candArtists);
                                     row.setOnClickListener(new View.OnClickListener() {
                                         @Override
                                         public void onClick(View v) {
@@ -7719,13 +6844,7 @@ public static StatsStore getInstance(long accountKey) {
                                             }
                                         }
                                     });
-
-                                    listLayout.addView(row);
-                                    if (i < maxItems - 1) {
-                                        View div = new View(context);
-                                        div.setBackgroundColor(MusicStatsActivity.getDividerColor());
-                                        listLayout.addView(div, LayoutHelper.createLinear(MP, 1, 8, 2, 8, 2));
-                                    }
+                                    listLayout.addView(row, LayoutHelper.createLinear(MP, WC));
                                 }
                             }
                         });
@@ -7753,18 +6872,22 @@ public static StatsStore getInstance(long accountKey) {
 
         LinearLayout l = new LinearLayout(context);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(12), AndroidUtilities.dp(20), AndroidUtilities.dp(12));
+        l.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), AndroidUtilities.dp(4));
 
         TextView hint = new TextView(context);
         hint.setText(isRu ? "Вставьте ссылку на трек из Яндекс Музыки (https://music.yandex.ru/track/...) или ID трека:" : "Paste link from Yandex Music (https://music.yandex.ru/track/...) or track ID:");
         hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        hint.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+        hint.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         hint.setPadding(0, 0, 0, AndroidUtilities.dp(10));
         l.addView(hint);
 
-        final EditText input = new EditText(context);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        input.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+        final EditTextBoldCursor input = new EditTextBoldCursor(context);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        input.setHintColor(Theme.getColor(Theme.key_dialogTextHint));
+        input.setCursorColor(Theme.getColor(Theme.key_dialogTextBlack));
+        input.setCursorSize(AndroidUtilities.dp(20));
+        input.setLineColors(Theme.getColor(Theme.key_windowBackgroundWhiteInputField), Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated), Theme.getColor(Theme.key_text_RedBold));
         input.setHint("https://music.yandex.ru/track/...");
         if (!TextUtils.isEmpty(s.trackUrl)) {
             input.setText(s.trackUrl);
@@ -7832,21 +6955,23 @@ public static StatsStore getInstance(long accountKey) {
         showTrackStatsDialog(title, artist, dur, context);
     }
 
-
     public static View createTrashButton(final Context context) {
         FrameLayout btn = new FrameLayout(context);
-        btn.setBackground(createSquircleDrawable(0x22F43F5E, 10));
+        btn.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
+        int redCol = Theme.getColor(Theme.key_text_RedBold);
+        if (redCol == 0) redCol = 0xFFF43F5E;
         int resId = getResDrawable("msg_delete", "ic_delete", "msg_delete_filled", "menu_delete", "msg_trash");
         if (resId != 0) {
             ImageView iv = new ImageView(context);
             iv.setImageResource(resId);
-            iv.setColorFilter(new PorterDuffColorFilter(0xFFF43F5E, PorterDuff.Mode.SRC_IN));
+            iv.setColorFilter(new PorterDuffColorFilter(redCol, PorterDuff.Mode.SRC_IN));
             iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            btn.addView(iv, LayoutHelper.createFrame(20, 20, Gravity.CENTER));
+            btn.addView(iv, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
         } else {
             TextView tv = new TextView(context);
             tv.setText("🗑");
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            tv.setTextColor(redCol);
             tv.setGravity(Gravity.CENTER);
             btn.addView(tv, LayoutHelper.createFrame(WC, WC, Gravity.CENTER));
         }
@@ -7873,7 +6998,8 @@ public static StatsStore getInstance(long accountKey) {
         try {
             TextView btn = (TextView) dlg.getButton(DialogInterface.BUTTON_POSITIVE);
             if (btn != null) {
-                btn.setTextColor(0xFFF43F5E);
+                int redCol = Theme.getColor(Theme.key_text_RedBold);
+                btn.setTextColor(redCol != 0 ? redCol : 0xFFF43F5E);
             }
         } catch (Throwable ignored) {}
     }
@@ -7924,7 +7050,6 @@ public static StatsStore getInstance(long accountKey) {
             final Activity fAct = act;
 
             final boolean isRu = isRussian();
-            final boolean modern = isModernStyle();
             final StatsStore.ArtistStats stats = StatsStore.getInstance().getArtistStats(artist);
 
             final AlertDialog.Builder b = new AlertDialog.Builder(fAct);
@@ -7935,13 +7060,13 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout l = new LinearLayout(fAct);
             l.setOrientation(LinearLayout.VERTICAL);
-            l.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(12));
+            l.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8));
             sv.addView(l, LayoutHelper.createScroll(MP, WC, Gravity.TOP));
 
             LinearLayout headerRow = new LinearLayout(fAct);
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
             headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(14));
+            headerRow.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(4), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
 
             LinearLayout titleCol = new LinearLayout(fAct);
             titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -7949,14 +7074,14 @@ public static StatsStore getInstance(long accountKey) {
             TextView artistTv = new TextView(fAct);
             artistTv.setText(artist);
             artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-            artistTv.setTypeface(Typeface.DEFAULT_BOLD);
+            artistTv.setTypeface(AndroidUtilities.bold());
             artistTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             titleCol.addView(artistTv);
 
             TextView subTv = new TextView(fAct);
             subTv.setText(isRu ? "Исполнитель" : "Artist");
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            subTv.setTextColor(MusicStatsActivity.getAccentColor());
+            subTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
             subTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             titleCol.addView(subTv);
 
@@ -7984,123 +7109,89 @@ public static StatsStore getInstance(long accountKey) {
                     });
                 }
             });
-            headerRow.addView(trashBtn, LayoutHelper.createLinear(36, 36, 8, 0, 0, 0));
+            headerRow.addView(trashBtn, LayoutHelper.createLinear(40, 40, 8, 0, 0, 0));
             l.addView(headerRow, LayoutHelper.createLinear(MP, WC));
 
-            LinearLayout tilesRow = new LinearLayout(act);
+            LinearLayout tilesRow = new LinearLayout(fAct);
             tilesRow.setOrientation(LinearLayout.HORIZONTAL);
+            tilesRow.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(4), AndroidUtilities.dp(20), AndroidUtilities.dp(8));
 
-            LinearLayout tile1 = new LinearLayout(act);
+            LinearLayout tile1 = new LinearLayout(fAct);
             tile1.setOrientation(LinearLayout.VERTICAL);
-            tile1.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
-            tile1.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+            tile1.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
+            tile1.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
 
-            TextView l1 = new TextView(act);
+            TextView l1 = new TextView(fAct);
             l1.setText(isRu ? "ВРЕМЯ МУЗЫКИ" : "MUSIC TIME");
             l1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            l1.setTypeface(Typeface.DEFAULT_BOLD);
-            l1.setTextColor(MusicStatsActivity.getAccentColor());
+            l1.setTypeface(AndroidUtilities.bold());
+            l1.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
             tile1.addView(l1);
-            TextView v1 = new TextView(act);
+            TextView v1 = new TextView(fAct);
             v1.setText(formatTrackDuration(stats.totalListenTimeSec));
-            v1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            v1.setTypeface(Typeface.DEFAULT_BOLD);
+            v1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            v1.setTypeface(AndroidUtilities.bold());
             v1.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            v1.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             tile1.addView(v1);
 
-            LinearLayout tile2 = new LinearLayout(act);
+            LinearLayout tile2 = new LinearLayout(fAct);
             tile2.setOrientation(LinearLayout.VERTICAL);
-            tile2.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
-            tile2.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+            tile2.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
+            tile2.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
 
-            TextView l2 = new TextView(act);
+            TextView l2 = new TextView(fAct);
             l2.setText(isRu ? "ТРЕКОВ В ТОПЕ" : "TRACKS IN TOP");
             l2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            l2.setTypeface(Typeface.DEFAULT_BOLD);
-            l2.setTextColor(MusicStatsActivity.getAccentColor());
+            l2.setTypeface(AndroidUtilities.bold());
+            l2.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
             tile2.addView(l2);
-            TextView v2 = new TextView(act);
+            TextView v2 = new TextView(fAct);
             v2.setText(String.valueOf(stats.uniqueTracksCount) + (isRu ? " тр." : " tr."));
-            v2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            v2.setTypeface(Typeface.DEFAULT_BOLD);
+            v2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            v2.setTypeface(AndroidUtilities.bold());
             v2.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            v2.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             tile2.addView(v2);
 
             tilesRow.addView(tile1, new LinearLayout.LayoutParams(0, WC, 1.0f));
-            View sp = new View(act);
-            tilesRow.addView(sp, LayoutHelper.createLinear(10, MP));
+            tilesRow.addView(new View(fAct), LayoutHelper.createLinear(10, MP));
             tilesRow.addView(tile2, new LinearLayout.LayoutParams(0, WC, 1.0f));
-            l.addView(tilesRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 16));
+            l.addView(tilesRow, LayoutHelper.createLinear(MP, WC));
 
-            TextView topSongsHeader = new TextView(act);
-            topSongsHeader.setText(isRu ? "ТОП ПЕСЕН ИСПОЛНИТЕЛЯ" : "TOP SONGS OF ARTIST");
-            topSongsHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            topSongsHeader.setTypeface(Typeface.DEFAULT_BOLD);
-            topSongsHeader.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
-            topSongsHeader.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(8));
-            l.addView(topSongsHeader);
+            HeaderCell topSongsHeader = new HeaderCell(fAct, Theme.key_dialogTextBlue2, 24, 6, false);
+            topSongsHeader.setText(isRu ? "Топ песен исполнителя" : "Top Songs of Artist");
+            l.addView(topSongsHeader, LayoutHelper.createLinear(MP, WC));
 
             List<SongItem> songs = StatsStore.getInstance().getTopSongsForArtist(artist, 10);
             if (songs.isEmpty()) {
-                TextView empty = new TextView(act);
+                TextView empty = new TextView(fAct);
                 empty.setText(isRu ? "Нет прослушанных треков" : "No tracks listened");
-                empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                empty.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
+                empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                empty.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
+                empty.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
                 l.addView(empty);
             } else {
                 for (int i = 0; i < songs.size(); i++) {
                     final SongItem s = songs.get(i);
-                    LinearLayout row = new LinearLayout(act);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
-
-                    TextView rank = new TextView(act);
-                    rank.setText(String.valueOf(i + 1));
-                    rank.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                    rank.setTypeface(Typeface.DEFAULT_BOLD);
-                    rank.setTextColor(MusicStatsActivity.getAccentColor());
-                    rank.setPadding(0, 0, AndroidUtilities.dp(10), 0);
-                    row.addView(rank);
-
-                    LinearLayout textCol = new LinearLayout(act);
-                    textCol.setOrientation(LinearLayout.VERTICAL);
-                    TextView songName = new TextView(act);
-                    songName.setText(s.title);
-                    songName.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                    songName.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                    textCol.addView(songName);
-
-                    TextView songInfo = new TextView(act);
-                    songInfo.setText(s.playCount + (isRu ? " раз • " : " plays • ") + formatTrackDuration(s.listenTimeSec));
-                    songInfo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                    songInfo.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
-                    textCol.addView(songInfo);
-
-                    row.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                    final Activity finalAct = act;
-                    row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+                    TextCell row = new TextCell(fAct, 24, true);
+                    row.setBackground(Theme.getSelectorDrawable(false));
+                    row.setTextAndValue((i + 1) + ". " + s.title, formatTrackDuration(s.listenTimeSec), i < songs.size() - 1);
+                    MusicStatsActivity.setRowSubtitle(row, s.playCount + (isRu ? " раз" : " plays"));
+                    final Activity finalAct = fAct;
                     row.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
                             showTrackStatsDialog(s.title, s.artist, s.trackDurationSec, finalAct);
                         }
                     });
-
-                    l.addView(row);
-                    if (i < songs.size() - 1) {
-                        View div = new View(act);
-                        div.setBackgroundColor(Theme.getColor(Theme.key_divider));
-                        l.addView(div, LayoutHelper.createLinear(MP, 1, 24, 0, 0, 0));
-                    }
+                    l.addView(row, LayoutHelper.createLinear(MP, WC));
                 }
             }
 
             b.setView(sv);
             b.setPositiveButton(isRu ? "Закрыть" : "Close", null);
             dlgRef[0] = b.create();
-            dlgRef[0].show();
             dlgRef[0].show();
         } catch (Throwable t) {
             FileLog.e(t);
@@ -8129,14 +7220,18 @@ public static StatsStore getInstance(long accountKey) {
             AlertDialog.Builder builder = new AlertDialog.Builder(context);
             final AlertDialog[] dlgRef = new AlertDialog[1];
 
+            ScrollView sv = new ScrollView(context);
+            sv.setVerticalScrollBarEnabled(false);
+
             LinearLayout layout = new LinearLayout(context);
             layout.setOrientation(LinearLayout.VERTICAL);
-            layout.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
+            layout.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8));
+            sv.addView(layout, LayoutHelper.createScroll(MP, WC, Gravity.TOP));
 
             LinearLayout headerRow = new LinearLayout(context);
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
             headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(14));
+            headerRow.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(4), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
 
             LinearLayout titleCol = new LinearLayout(context);
             titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -8144,14 +7239,14 @@ public static StatsStore getInstance(long accountKey) {
             TextView titleTv = new TextView(context);
             titleTv.setText(stats.title);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            titleTv.setTypeface(AndroidUtilities.bold());
             titleTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             titleCol.addView(titleTv);
 
             TextView artistTv = new TextView(context);
             artistTv.setText(stats.artist);
             artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            artistTv.setTextColor(MusicStatsActivity.getAccentColor());
+            artistTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
             artistTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             titleCol.addView(artistTv);
 
@@ -8182,28 +7277,27 @@ public static StatsStore getInstance(long accountKey) {
                     });
                 }
             });
-            headerRow.addView(trashBtn, LayoutHelper.createLinear(36, 36, 8, 0, 0, 0));
+            headerRow.addView(trashBtn, LayoutHelper.createLinear(40, 40, 8, 0, 0, 0));
             layout.addView(headerRow, LayoutHelper.createLinear(MP, WC));
 
-            // Completion percentage banner
             LinearLayout percentBox = new LinearLayout(context);
             percentBox.setOrientation(LinearLayout.VERTICAL);
-            percentBox.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
+            percentBox.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
             percentBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
 
             LinearLayout pHeader = new LinearLayout(context);
             pHeader.setOrientation(LinearLayout.HORIZONTAL);
             TextView pLabel = new TextView(context);
             pLabel.setText(isRu ? "Прослушанный объём:" : "Listened volume:");
-            pLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            pLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
             pLabel.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
             pHeader.addView(pLabel, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             TextView pVal = new TextView(context);
             pVal.setText(stats.completionPercent + "%");
             pVal.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            pVal.setTypeface(Typeface.DEFAULT_BOLD);
-            pVal.setTextColor(MusicStatsActivity.getAccentColor());
+            pVal.setTypeface(AndroidUtilities.bold());
+            pVal.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
             pHeader.addView(pVal);
             percentBox.addView(pHeader);
 
@@ -8211,53 +7305,56 @@ public static StatsStore getInstance(long accountKey) {
             LinearLayout barRow = new LinearLayout(context);
             barRow.setOrientation(LinearLayout.HORIZONTAL);
             barRow.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(3), Theme.getColor(Theme.key_divider)));
-
             View fill = new View(context);
-            fill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(3), MusicStatsActivity.getAccentColor()));
-            View empty = new View(context);
+            fill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(3), Theme.getColor(Theme.key_dialogTextBlue2)));
             barRow.addView(fill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(6), fillPercent));
-            barRow.addView(empty, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(6), 100 - fillPercent));
-            percentBox.addView(barRow, LayoutHelper.createLinear(MP, 6, 0, 6, 0, 0));
-            layout.addView(percentBox, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 14));
+            barRow.addView(new View(context), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(6), 100 - fillPercent));
+            percentBox.addView(barRow, LayoutHelper.createLinear(MP, 6, 0, 8, 0, 0));
+            layout.addView(percentBox, LayoutHelper.createLinear(MP, WC, 20, 4, 20, 6));
 
-            LinearLayout statsBox = new LinearLayout(context);
-            statsBox.setOrientation(LinearLayout.VERTICAL);
-            statsBox.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
-            statsBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
-            layout.addView(statsBox, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 16));
+            TextCell playsCell = new TextCell(context, 24, true);
+            playsCell.setTextAndValue(isRu ? "Всего прослушиваний" : "Total plays", stats.totalPlayCount + (isRu ? " раз" : "x"), true);
+            layout.addView(playsCell, LayoutHelper.createLinear(MP, WC));
 
-            addDialogStatRow(context, statsBox, isRu ? "Всего прослушиваний:" : "Total plays:", stats.totalPlayCount + (isRu ? " раз" : "x"));
-            addDialogStatRow(context, statsBox, isRu ? "Общее время музыки:" : "Total listening time:", formatDuration(stats.totalListenTimeSec, isRu));
+            TextCell timeCell = new TextCell(context, 24, true);
+            boolean hasMore = stats.trackDurationSec > 0 || stats.firstPlayedDate != null || stats.lastPlayedDate != null || stats.maxDayPlays > 0;
+            timeCell.setTextAndValue(isRu ? "Общее время музыки" : "Total listening time", formatDuration(stats.totalListenTimeSec, isRu), hasMore);
+            layout.addView(timeCell, LayoutHelper.createLinear(MP, WC));
+
             if (stats.trackDurationSec > 0) {
-                addDialogStatRow(context, statsBox, isRu ? "Длительность трека:" : "Track duration:", formatTrackDuration(stats.trackDurationSec));
+                boolean more = stats.firstPlayedDate != null || stats.lastPlayedDate != null || stats.maxDayPlays > 0;
+                TextCell c = new TextCell(context, 24, true);
+                c.setTextAndValue(isRu ? "Длительность трека" : "Track duration", formatTrackDuration(stats.trackDurationSec), more);
+                layout.addView(c, LayoutHelper.createLinear(MP, WC));
             }
             if (stats.firstPlayedDate != null) {
-                addDialogStatRow(context, statsBox, isRu ? "Впервые прослушан:" : "First listened:", formatRecordDate(stats.firstPlayedDate, isRu));
+                boolean more = stats.lastPlayedDate != null || stats.maxDayPlays > 0;
+                TextCell c = new TextCell(context, 24, true);
+                c.setTextAndValue(isRu ? "Впервые прослушан" : "First listened", formatRecordDate(stats.firstPlayedDate, isRu), more);
+                layout.addView(c, LayoutHelper.createLinear(MP, WC));
             }
             if (stats.lastPlayedDate != null) {
-                addDialogStatRow(context, statsBox, isRu ? "В последний раз:" : "Last listened:", formatRecordDate(stats.lastPlayedDate, isRu));
+                boolean more = stats.maxDayPlays > 0;
+                TextCell c = new TextCell(context, 24, true);
+                c.setTextAndValue(isRu ? "В последний раз" : "Last listened", formatRecordDate(stats.lastPlayedDate, isRu), more);
+                layout.addView(c, LayoutHelper.createLinear(MP, WC));
             }
             if (stats.maxDayPlays > 0) {
                 String recVal = stats.maxDayPlays + (isRu ? " раз" : "x") + (stats.maxDayPlaysDate != null ? (" (" + formatRecordDate(stats.maxDayPlaysDate, isRu) + ")") : "");
-                addDialogStatRow(context, statsBox, isRu ? "Рекорд за день:" : "Daily record:", recVal);
+                TextCell c = new TextCell(context, 24, true);
+                c.setTextAndValue(isRu ? "Рекорд за день" : "Daily record", recVal, false);
+                layout.addView(c, LayoutHelper.createLinear(MP, WC));
             }
 
-            TextView btnTrackActions = new TextView(context);
-            btnTrackActions.setText(isRu ? "⚙️ Привязка трека / Исправить ссылку" : "⚙️ Track link / Fix link");
-            btnTrackActions.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-            btnTrackActions.setTypeface(AndroidUtilities.bold());
-            btnTrackActions.setTextColor(MusicStatsActivity.getAccentColor());
-            btnTrackActions.setGravity(Gravity.CENTER);
-            btnTrackActions.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
-            btnTrackActions.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
             final String finalTitle = title;
             final String finalArtist = artist;
             final long finalDur = durationSec;
             final Context finalCtx = context;
-            btnTrackActions.setOnClickListener(new View.OnClickListener() {
+            final AlertDialog dlg;
+            builder.setView(sv);
+            builder.setNeutralButton(isRu ? "Привязка трека" : "Track Link", new AlertDialog.OnButtonClickListener() {
                 @Override
-                public void onClick(View v) {
-                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                public void onClick(AlertDialog dialog, int which) {
                     SongItem tempSong = new SongItem(finalTitle, finalArtist, finalDur);
                     tempSong.sourceId = StatsStore.getInstance().findSongSourceId(finalTitle, finalArtist);
                     SongItem tgSong = StatsStore.getInstance().findSongWithTelegramMessage(finalTitle, finalArtist);
@@ -8265,43 +7362,16 @@ public static StatsStore getInstance(long accountKey) {
                         tempSong.dialogId = tgSong.dialogId;
                         tempSong.messageId = tgSong.messageId;
                     }
-                    showTrackOptions(null, v, tempSong, finalCtx);
+                    showTrackOptions(null, null, tempSong, finalCtx);
                 }
             });
-            layout.addView(btnTrackActions, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
-
-            final AlertDialog dlg;
-            builder.setView(layout);
             builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
             dlg = builder.create();
             dlgRef[0] = dlg;
             dlg.show();
-            dlg.show();
         } catch (Throwable t) {
             FileLog.e(t);
         }
-    }
-
-    private static void addDialogStatRow(Context context, LinearLayout parent, String label, String value) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
-
-        TextView lbl = new TextView(context);
-        lbl.setText(label);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        lbl.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
-        row.addView(lbl, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-        TextView val = new TextView(context);
-        val.setText(value);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        val.setTypeface(Typeface.DEFAULT_BOLD);
-        val.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        val.setGravity(Gravity.RIGHT);
-        row.addView(val);
-
-        parent.addView(row, LayoutHelper.createLinear(MP, WC));
     }
 
     public static class FullTopSongsActivity extends BaseFragment {
@@ -8341,11 +7411,8 @@ public static StatsStore getInstance(long accountKey) {
         public void setSelectedCustomDate(String date) {
             this.selectedCustomDate = date != null ? date : "";
         }
-        private LinearLayout card;
         private LinearLayout songsContainer;
         private TextView emptyTv;
-        private TextView btnToday;
-        private TextView btnAllTime;
 
         @Override
         public View createView(final Context context) {
@@ -8372,43 +7439,18 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(24));
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
-            card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-            content.addView(card, LayoutHelper.createLinear(MP, WC));
+            LinearLayout card = MusicStatsActivity.createSectionContainer(context);
 
-            final TextView dropdownChip = new TextView(context);
             final String[] tabNames = isRussian() ? new String[]{"За сегодня ▾", "За все время ▾"} : new String[]{"Today ▾", "All time ▾"};
-
-            LinearLayout headerRow = new LinearLayout(context);
-            headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-
-            TextView hTv = new TextView(context);
-            hTv.setText(isRussian() ? "СПИСОК ТРЕКОВ" : "TRACK LIST");
-            hTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            hTv.setTypeface(Typeface.DEFAULT_BOLD);
-            hTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-            headerRow.addView(hTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            if (selectedTab == 2 && !TextUtils.isEmpty(selectedCustomDate)) {
-                dropdownChip.setText(MusicStatsActivity.formatDateChip(selectedCustomDate, isRussian()) + " ▾");
-            } else {
-                dropdownChip.setText(tabNames[Math.min(selectedTab, 1)]);
-            }
-            dropdownChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            dropdownChip.setTypeface(Typeface.DEFAULT_BOLD);
-            dropdownChip.setTextColor(MusicStatsActivity.getAccentColor());
-            dropdownChip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            dropdownChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-            dropdownChip.setGravity(Gravity.CENTER);
-            headerRow.addView(dropdownChip, LayoutHelper.createLinear(WC, WC));
-            card.addView(headerRow, LayoutHelper.createLinear(MP, WC));
+            final TextView dropdownChip = MusicStatsActivity.createHeaderChip(
+                context,
+                (selectedTab == 2 && !TextUtils.isEmpty(selectedCustomDate))
+                    ? (MusicStatsActivity.formatDateChip(selectedCustomDate, isRussian()) + " ▾")
+                    : tabNames[Math.min(selectedTab, 1)]
+            );
+            card.addView(MusicStatsActivity.createHeaderWithChipsRow(context, isRussian() ? "Список треков" : "Track list", dropdownChip), LayoutHelper.createLinear(MP, WC));
 
             emptyTv = new TextView(context);
             emptyTv.setText(isRussian() ? "Пока нет прослушанных треков." : "No tracks listened yet.");
@@ -8421,18 +7463,16 @@ public static StatsStore getInstance(long accountKey) {
             songsContainer = new LinearLayout(context);
             songsContainer.setOrientation(LinearLayout.VERTICAL);
             card.addView(songsContainer, LayoutHelper.createLinear(MP, WC));
+            MusicStatsActivity.addSection(context, content, card);
 
             final Runnable updateList = new Runnable() {
                 @Override
                 public void run() {
-                    if (dropdownChip != null) {
-                        if (selectedTab == 2 && !TextUtils.isEmpty(selectedCustomDate)) {
-                            dropdownChip.setText(MusicStatsActivity.formatDateChip(selectedCustomDate, isRussian()) + " ▾");
-                        } else {
-                            dropdownChip.setText(tabNames[Math.min(selectedTab, 1)]);
-                        }
+                    if (selectedTab == 2 && !TextUtils.isEmpty(selectedCustomDate)) {
+                        dropdownChip.setText(MusicStatsActivity.formatDateChip(selectedCustomDate, isRussian()) + " ▾");
+                    } else {
+                        dropdownChip.setText(tabNames[Math.min(selectedTab, 1)]);
                     }
-                    songsContainer.removeAllViews();
 
                     List<SongItem> songs;
                     if (selectedTab == 0) {
@@ -8447,122 +7487,63 @@ public static StatsStore getInstance(long accountKey) {
                     }
 
                     if (songs == null || songs.isEmpty()) {
+                        songsContainer.removeAllViews();
                         emptyTv.setVisibility(View.VISIBLE);
                         songsContainer.setVisibility(View.GONE);
-                    } else {
-                        emptyTv.setVisibility(View.GONE);
-                        songsContainer.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    emptyTv.setVisibility(View.GONE);
+                    songsContainer.setVisibility(View.VISIBLE);
 
-                        int expectedCount = songs.size() + (songs.size() > 1 ? songs.size() - 1 : 0);
-                        if (songsContainer.getChildCount() == expectedCount) {
-                            boolean canReuse = true;
-                            for (int i = 0; i < songs.size(); i++) {
-                                View row = songsContainer.getChildAt(i * 2);
-                                SongRowHolder holder = (row != null && row.getTag() instanceof SongRowHolder) ? (SongRowHolder) row.getTag() : null;
-                                if (holder == null || !holder.title.equals(songs.get(i).title) || !holder.artist.equals(songs.get(i).artist)) {
-                                    canReuse = false;
-                                    break;
-                                }
-                            }
-                            if (canReuse) {
-                                boolean isRu = isRussian();
-                                for (int i = 0; i < songs.size(); i++) {
-                                    SongItem s = songs.get(i);
-                                    View row = songsContainer.getChildAt(i * 2);
-                                    SongRowHolder holder = (SongRowHolder) row.getTag();
-                                    holder.countTv.setText(MusicStatsActivity.formatSongSub(s, isRu));
-                                    holder.countTv.setTextColor(MusicStatsActivity.getAccentColor());
-                                    boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
-                                    if (holder.titleTv != null) {
-                                        holder.titleTv.setText((isPlaying ? "▶ " : "") + s.title);
-                                        holder.titleTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextPrimaryColor());
-                                    }
-                                    if (holder.artistTv != null) {
-                                        holder.artistTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextSecondaryColor());
-                                    }
-                                }
-                                return;
-                            }
-                        }
+                    int maxPlays = 1;
+                    for (SongItem s : songs) {
+                        int p = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
+                        if (p > maxPlays) maxPlays = p;
+                    }
 
+                    boolean isRu = isRussian();
+                    if (songsContainer.getChildCount() == songs.size()) {
+                        boolean canReuse = true;
                         for (int i = 0; i < songs.size(); i++) {
-                            final SongItem s = songs.get(i);
-                            LinearLayout row = new LinearLayout(context);
-                            row.setOrientation(LinearLayout.HORIZONTAL);
-                            row.setGravity(Gravity.CENTER_VERTICAL);
-                            row.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
-
-                            TextView rankTv = new TextView(context);
-                            rankTv.setText(String.valueOf(i + 1));
-                            rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                            rankTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            rankTv.setGravity(Gravity.CENTER);
-                            rankTv.setTextColor(i < 3 ? MusicStatsActivity.getAccentColor() : MusicStatsActivity.getTextSecondaryColor());
-                            rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor()));
-                            row.addView(rankTv, LayoutHelper.createLinear(38, 38, 0, 0, 10, 0));
-
-                            LinearLayout textCol = new LinearLayout(context);
-                            textCol.setOrientation(LinearLayout.VERTICAL);
-
-                            TextView titleTv = new TextView(context);
-                            boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
-                            titleTv.setText((isPlaying ? "▶ " : "") + s.title);
-                            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            titleTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextPrimaryColor());
-                            titleTv.setSingleLine(true);
-                            titleTv.setEllipsize(TextUtils.TruncateAt.END);
-                            textCol.addView(titleTv);
-
-                            TextView artistTv = new TextView(context);
-                            int pCount = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
-                            String subStr = s.artist;
-                            if (pCount > 0) {
-                                subStr += " • " + pCount + (isRussian() ? " прослуш." : " plays");
-                            }
-                            artistTv.setText(subStr);
-                            artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                            artistTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextSecondaryColor());
-                            artistTv.setSingleLine(true);
-                            artistTv.setEllipsize(TextUtils.TruncateAt.END);
-                            textCol.addView(artistTv);
-
-                            row.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                            TextView countTv = new TextView(context);
-                            countTv.setText(MusicStatsActivity.formatSongSub(s, isRussian()));
-                            countTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                            countTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            countTv.setTextColor(MusicStatsActivity.getAccentColor());
-                            countTv.setGravity(Gravity.RIGHT);
-                            row.addView(countTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
-                            row.setTag(new SongRowHolder(s.title, s.artist, titleTv, artistTv, countTv));
-
-                            final Context fCtx = context;
-                            row.setClickable(true);
-                            row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                            row.setOnClickListener(new View.OnClickListener() {
-                                @Override
-                                public void onClick(View v) {
-                                    showTrackStatsDialog(s.title, s.artist, s.trackDurationSec, fCtx);
-                                }
-                            });
-                            row.setOnLongClickListener(new View.OnLongClickListener() {
-                                @Override
-                                public boolean onLongClick(View v) {
-                                    showTrackOptions(FullTopSongsActivity.this, v, s, fCtx);
-                                    return true;
-                                }
-                            });
-
-                            songsContainer.addView(row);
-
-                            if (i < songs.size() - 1) {
-                                View divider = new View(context);
-                                divider.setBackgroundColor(MusicStatsActivity.getDividerColor());
-                                songsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 48, 2, 0, 2));
+                            View row = songsContainer.getChildAt(i);
+                            SongRowHolder holder = (row != null && row.getTag() instanceof SongRowHolder) ? (SongRowHolder) row.getTag() : null;
+                            if (holder == null || !holder.title.equals(songs.get(i).title) || !holder.artist.equals(songs.get(i).artist)) {
+                                canReuse = false;
+                                break;
                             }
                         }
+                        if (canReuse) {
+                            for (int i = 0; i < songs.size(); i++) {
+                                SongItem s = songs.get(i);
+                                SongRowHolder holder = (SongRowHolder) songsContainer.getChildAt(i).getTag();
+                                holder.bindSong(i, s, maxPlays, isRu, false, i < songs.size() - 1);
+                            }
+                            return;
+                        }
+                    }
+
+                    songsContainer.removeAllViews();
+                    for (int i = 0; i < songs.size(); i++) {
+                        final SongItem s = songs.get(i);
+                        SongRowHolder holder = SongRowHolder.create(context, s.title, s.artist);
+                        holder.bindSong(i, s, maxPlays, isRu, false, i < songs.size() - 1);
+                        View row = holder.root;
+
+                        final Context fCtx = context;
+                        row.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showTrackStatsDialog(s.title, s.artist, s.trackDurationSec, fCtx);
+                            }
+                        });
+                        row.setOnLongClickListener(new View.OnLongClickListener() {
+                            @Override
+                            public boolean onLongClick(View v) {
+                                showTrackOptions(FullTopSongsActivity.this, v, s, fCtx);
+                                return true;
+                            }
+                        });
+                        songsContainer.addView(row, LayoutHelper.createLinear(MP, WC));
                     }
                 }
             };
@@ -8625,9 +7606,11 @@ public static StatsStore getInstance(long accountKey) {
         private TextView playerStatusTv;
         private TextView playerElapsedTv;
         private TextView playerTotalTv;
-        private TextView btnPlayPause;
-        private TextView btnShuffle;
-        private TextView btnAutoNext;
+        private ImageView btnPlayPause;
+        private ImageView btnShuffle;
+        private ImageView btnAutoNext;
+        private int playIconRes;
+        private int pauseIconRes;
         private SeekBar playerSeekBar;
         private boolean isSeeking = false;
         private List<SongItem> currentSongs = new ArrayList<SongItem>();
@@ -8686,23 +7669,28 @@ public static StatsStore getInstance(long accountKey) {
 
             // Player Card at the top
             LinearLayout playerCard = MusicStatsActivity.createSectionContainer(context);
-            playerCard.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
+            playerCard.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(14), AndroidUtilities.dp(21), AndroidUtilities.dp(14));
 
             LinearLayout infoRow = new LinearLayout(context);
             infoRow.setOrientation(LinearLayout.HORIZONTAL);
             infoRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            TextView coverArtTv = new TextView(context);
-            coverArtTv.setText(collectionType == 0 ? "🔥" : "⏳");
-            coverArtTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-            coverArtTv.setGravity(Gravity.CENTER);
+            FrameLayout coverBadge = new FrameLayout(context);
             GradientDrawable coverBg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{MusicStatsActivity.getAccentColor(), MusicStatsActivity.getTileBgColor()}
+                GradientDrawable.Orientation.TL_BR,
+                collectionType == 0 ? new int[]{0xFFFF6B35, 0xFFF7931E} : new int[]{0xFF6366F1, 0xFF8B5CF6}
             );
-            coverBg.setCornerRadius(AndroidUtilities.dp(12));
-            coverArtTv.setBackground(coverBg);
-            infoRow.addView(coverArtTv, LayoutHelper.createLinear(50, 50, 0, 0, 12, 0));
+            coverBg.setCornerRadius(AndroidUtilities.dp(14));
+            coverBadge.setBackground(coverBg);
+            int coverRes = getResDrawable(collectionType == 0 ? "filled_fire" : "menu_premium_clock", "msg_filled_data_music");
+            if (coverRes != 0) {
+                ImageView coverIv = new ImageView(context);
+                coverIv.setImageResource(coverRes);
+                coverIv.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                coverIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                coverBadge.addView(coverIv, LayoutHelper.createFrame(26, 26, Gravity.CENTER));
+            }
+            infoRow.addView(coverBadge, LayoutHelper.createLinear(50, 50, 0, 0, 12, 0));
 
             LinearLayout metaCol = new LinearLayout(context);
             metaCol.setOrientation(LinearLayout.VERTICAL);
@@ -8786,11 +7774,18 @@ public static StatsStore getInstance(long accountKey) {
             controlsRow.setOrientation(LinearLayout.HORIZONTAL);
             controlsRow.setGravity(Gravity.CENTER);
 
-            btnShuffle = new TextView(context);
-            btnShuffle.setText("🔀");
-            btnShuffle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            btnShuffle.setGravity(Gravity.CENTER);
-            btnShuffle.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(18), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            playIconRes = getResDrawable("ic_play", "msg_play", "ic_playinline");
+            pauseIconRes = getResDrawable("ic_pause", "msg_pause", "ic_pauseinline");
+            int prevRes = getResDrawable("player_prev", "msg_arrow_back");
+            int shuffleRes = getResDrawable("player_new_shuffle", "msg_shuffle");
+            int repeatRes = getResDrawable("player_new_repeatall", "player_new_repeat_off");
+
+            btnShuffle = new ImageView(context);
+            btnShuffle.setScaleType(ImageView.ScaleType.CENTER);
+            if (shuffleRes != 0) btnShuffle.setImageResource(shuffleRes);
+            btnShuffle.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            btnShuffle.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
             btnShuffle.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -8798,14 +7793,13 @@ public static StatsStore getInstance(long accountKey) {
                     updatePlayerUi();
                 }
             });
-            controlsRow.addView(btnShuffle, LayoutHelper.createLinear(40, 36, 0, 0, 10, 0));
+            controlsRow.addView(btnShuffle, LayoutHelper.createLinear(40, 40, 0, 0, 10, 0));
 
-            TextView btnPrev = new TextView(context);
-            btnPrev.setText("⏮");
-            btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            btnPrev.setGravity(Gravity.CENTER);
-            btnPrev.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-            btnPrev.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            ImageView btnPrev = new ImageView(context);
+            btnPrev.setScaleType(ImageView.ScaleType.CENTER);
+            if (prevRes != 0) btnPrev.setImageResource(prevRes);
+            btnPrev.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            btnPrev.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
             btnPrev.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -8813,13 +7807,12 @@ public static StatsStore getInstance(long accountKey) {
                     CollectionPlayer.playPrev(context);
                 }
             });
-            controlsRow.addView(btnPrev, LayoutHelper.createLinear(44, 40, 0, 0, 12, 0));
+            controlsRow.addView(btnPrev, LayoutHelper.createLinear(44, 44, 0, 0, 12, 0));
 
-            btnPlayPause = new TextView(context);
-            btnPlayPause.setText("▶");
-            btnPlayPause.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            btnPlayPause.setGravity(Gravity.CENTER);
-            btnPlayPause.setTextColor(Color.WHITE);
+            btnPlayPause = new ImageView(context);
+            btnPlayPause.setScaleType(ImageView.ScaleType.CENTER);
+            if (playIconRes != 0) btnPlayPause.setImageResource(playIconRes);
+            btnPlayPause.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
             btnPlayPause.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(26), MusicStatsActivity.getAccentColor(), 0x33FFFFFF));
             btnPlayPause.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -8830,12 +7823,12 @@ public static StatsStore getInstance(long accountKey) {
             });
             controlsRow.addView(btnPlayPause, LayoutHelper.createLinear(52, 52, 0, 0, 12, 0));
 
-            TextView btnNext = new TextView(context);
-            btnNext.setText("⏭");
-            btnNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-            btnNext.setGravity(Gravity.CENTER);
-            btnNext.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-            btnNext.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            ImageView btnNext = new ImageView(context);
+            btnNext.setScaleType(ImageView.ScaleType.CENTER);
+            if (prevRes != 0) btnNext.setImageResource(prevRes);
+            btnNext.setRotation(180f);
+            btnNext.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            btnNext.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
             btnNext.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -8843,13 +7836,13 @@ public static StatsStore getInstance(long accountKey) {
                     CollectionPlayer.playNext(context);
                 }
             });
-            controlsRow.addView(btnNext, LayoutHelper.createLinear(44, 40, 0, 0, 10, 0));
+            controlsRow.addView(btnNext, LayoutHelper.createLinear(44, 44, 0, 0, 10, 0));
 
-            btnAutoNext = new TextView(context);
-            btnAutoNext.setText("🔁");
-            btnAutoNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-            btnAutoNext.setGravity(Gravity.CENTER);
-            btnAutoNext.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(18), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+            btnAutoNext = new ImageView(context);
+            btnAutoNext.setScaleType(ImageView.ScaleType.CENTER);
+            if (repeatRes != 0) btnAutoNext.setImageResource(repeatRes);
+            btnAutoNext.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            btnAutoNext.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
             btnAutoNext.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -8857,10 +7850,11 @@ public static StatsStore getInstance(long accountKey) {
                     updatePlayerUi();
                 }
             });
-            controlsRow.addView(btnAutoNext, LayoutHelper.createLinear(40, 36));
+            controlsRow.addView(btnAutoNext, LayoutHelper.createLinear(40, 40));
 
             playerCard.addView(controlsRow, LayoutHelper.createLinear(MP, WC));
-            root.addView(playerCard, LayoutHelper.createLinear(MP, WC, 12, 10, 12, 8));
+            root.addView(playerCard, LayoutHelper.createLinear(MP, WC));
+            root.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
 
             // Scrollable track list
             ScrollView sv = new ScrollView(context);
@@ -8869,11 +7863,11 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(24));
+            content.setPadding(0, 0, 0, 0);
             sv.addView(content, LayoutHelper.createFrame(MP, WC));
 
             LinearLayout listCard = MusicStatsActivity.createSectionContainer(context);
-            listCard.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
+            listCard.addView(MusicStatsActivity.createHeaderCell(context, isRu ? "Треки" : "Tracks"), LayoutHelper.createLinear(MP, WC));
 
             emptyTv = new TextView(context);
             emptyTv.setText(isRu ? "В этой подборке пока нет треков" : "No tracks in this playlist yet");
@@ -8888,7 +7882,8 @@ public static StatsStore getInstance(long accountKey) {
             tracksContainer.setOrientation(LinearLayout.VERTICAL);
             listCard.addView(tracksContainer, LayoutHelper.createLinear(MP, WC));
 
-            content.addView(listCard, LayoutHelper.createLinear(MP, WC, 12, 0, 12, 12));
+            content.addView(listCard, LayoutHelper.createLinear(MP, WC));
+            content.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
 
             final Context fCtx = context;
             updateListRunnable = new Runnable() {
@@ -8919,7 +7914,7 @@ public static StatsStore getInstance(long accountKey) {
                 playerTitleTv.setText(!TextUtils.isEmpty(t) ? t : (isRu ? "Трек" : "Track"));
                 playerArtistTv.setText(!TextUtils.isEmpty(a) ? a : (isRu ? "Неизвестный исполнитель" : "Unknown Artist"));
                 boolean paused = MediaController.getInstance().isMessagePaused();
-                btnPlayPause.setText(paused ? "▶" : "❚❚");
+                if (paused ? playIconRes != 0 : pauseIconRes != 0) btnPlayPause.setImageResource(paused ? playIconRes : pauseIconRes);
 
                 int dur = (int) playing.getDuration();
                 float prog = playing.audioProgress;
@@ -8931,14 +7926,14 @@ public static StatsStore getInstance(long accountKey) {
             } else if (qSong != null) {
                 playerTitleTv.setText(qSong.title);
                 playerArtistTv.setText(qSong.artist);
-                btnPlayPause.setText("▶");
+                if (playIconRes != 0) btnPlayPause.setImageResource(playIconRes);
                 if (!isSeeking && playerSeekBar != null) playerSeekBar.setProgress(0);
                 playerElapsedTv.setText("0:00");
                 playerTotalTv.setText(formatTimeMs((int) qSong.trackDurationSec));
             } else {
                 playerTitleTv.setText(isRu ? (collectionType == 0 ? "Подборка «Любимые»" : "Подборка «Прошлое»") : (collectionType == 0 ? "Mix: Favorites" : "Mix: Flashback"));
                 playerArtistTv.setText(isRu ? "Нажмите ▶ чтобы включить плеер" : "Tap ▶ to start playing");
-                btnPlayPause.setText("▶");
+                if (playIconRes != 0) btnPlayPause.setImageResource(playIconRes);
                 if (!isSeeking && playerSeekBar != null) playerSeekBar.setProgress(0);
                 playerElapsedTv.setText("0:00");
                 playerTotalTv.setText("0:00");
@@ -8952,11 +7947,13 @@ public static StatsStore getInstance(long accountKey) {
                 playerStatusTv.setText(StatsStore.formatTracksCount(total, isRu) + (CollectionPlayer.isAutoPlayNext() ? (isRu ? " • Автопереход вкл." : " • Auto-next on") : ""));
             }
 
+            int activeTint = MusicStatsActivity.getAccentColor();
+            int inactiveTint = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon);
             if (btnShuffle != null) {
-                btnShuffle.setAlpha(CollectionPlayer.isShuffleMode() ? 1.0f : 0.42f);
+                btnShuffle.setColorFilter(new PorterDuffColorFilter(CollectionPlayer.isShuffleMode() ? activeTint : inactiveTint, PorterDuff.Mode.SRC_IN));
             }
             if (btnAutoNext != null) {
-                btnAutoNext.setAlpha(CollectionPlayer.isAutoPlayNext() ? 1.0f : 0.42f);
+                btnAutoNext.setColorFilter(new PorterDuffColorFilter(CollectionPlayer.isAutoPlayNext() ? activeTint : inactiveTint, PorterDuff.Mode.SRC_IN));
             }
         }
 
@@ -8982,63 +7979,12 @@ public static StatsStore getInstance(long accountKey) {
             for (int i = 0; i < currentSongs.size(); i++) {
                 final int pos = i;
                 final SongItem s = currentSongs.get(i);
-                LinearLayout row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8));
-
-                boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
-
-                TextView rankTv = new TextView(context);
-                rankTv.setText(isPlaying ? "▶" : String.valueOf(i + 1));
-                rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                rankTv.setTypeface(Typeface.DEFAULT_BOLD);
-                rankTv.setGravity(Gravity.CENTER);
-                rankTv.setTextColor(isPlaying ? 0xFF10B981 : (i < 3 ? MusicStatsActivity.getAccentColor() : MusicStatsActivity.getTextSecondaryColor()));
-                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor()));
-                row.addView(rankTv, LayoutHelper.createLinear(34, 34, 0, 0, 10, 0));
-
-                LinearLayout textCol = new LinearLayout(context);
-                textCol.setOrientation(LinearLayout.VERTICAL);
-
-                TextView titleTv = new TextView(context);
-                titleTv.setText(s.title);
-                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
-                titleTv.setTypeface(AndroidUtilities.bold());
-                titleTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextPrimaryColor());
-                titleTv.setSingleLine(true);
-                titleTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(titleTv);
-
-                TextView artistTv = new TextView(context);
-                String playsSuffix = s.playCount > 0 ? (" • " + s.playCount + (isRu ? " просл." : " plays")) : "";
-                artistTv.setText(s.artist + playsSuffix);
-                artistTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                artistTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextSecondaryColor());
-                artistTv.setSingleLine(true);
-                artistTv.setEllipsize(TextUtils.TruncateAt.END);
-                textCol.addView(artistTv);
-
-                row.addView(textCol, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                TextView moreBtn = new TextView(context);
-                moreBtn.setText("⋮");
-                moreBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-                moreBtn.setGravity(Gravity.CENTER);
-                moreBtn.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                moreBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(14), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
+                SongRowHolder holder = SongRowHolder.create(context, s.title, s.artist);
+                holder.bindSong(i, s, 0, isRu, false, i < currentSongs.size() - 1);
+                holder.subTv.setText(s.artist);
+                holder.valTv.setText(s.playCount > 0 ? (s.playCount + (isRu ? " просл." : " plays")) : "");
+                View row = holder.root;
                 final Context fCtx = context;
-                moreBtn.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showTrackOptions(FullCollectionActivity.this, v, s, fCtx);
-                    }
-                });
-                row.addView(moreBtn, LayoutHelper.createLinear(32, 32));
-
-                row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(10), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector)));
-                row.setClickable(true);
-                row.setFocusable(true);
                 row.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -9052,14 +7998,7 @@ public static StatsStore getInstance(long accountKey) {
                         return true;
                     }
                 });
-
-                tracksContainer.addView(row);
-
-                if (i < currentSongs.size() - 1) {
-                    View divider = new View(context);
-                    divider.setBackgroundColor(MusicStatsActivity.getDividerColor());
-                    tracksContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 44, 0, 0, 0));
-                }
+                tracksContainer.addView(row, LayoutHelper.createLinear(MP, WC));
             }
         }
     }
@@ -9068,9 +8007,6 @@ public static StatsStore getInstance(long accountKey) {
         public static WeakReference<FullTopArtistsActivity> currentRef = null;
         public Runnable updateListRunnable;
         private final Calendar selectedMonthCal = Calendar.getInstance();
-        private TextView monthTitleTv;
-        private TextView btnPrevMonth;
-        private TextView btnNextMonth;
         private LinearLayout artistsContainer;
         private final Handler liveHandler = new Handler(Looper.getMainLooper());
         private Runnable liveTicker;
@@ -9110,48 +8046,30 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(24));
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
-            // Month navigation card
-            LinearLayout monthNavCard = new LinearLayout(context);
-            monthNavCard.setOrientation(LinearLayout.HORIZONTAL);
-            monthNavCard.setGravity(Gravity.CENTER_VERTICAL);
-            monthNavCard.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-            monthNavCard.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
-            content.addView(monthNavCard, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
+            LinearLayout card = MusicStatsActivity.createSectionContainer(context);
 
-            btnPrevMonth = new TextView(context);
-            btnPrevMonth.setText("‹");
-            btnPrevMonth.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
-            btnPrevMonth.setTypeface(Typeface.DEFAULT_BOLD);
-            btnPrevMonth.setTextColor(MusicStatsActivity.getAccentColor());
-            btnPrevMonth.setGravity(Gravity.CENTER);
-            btnPrevMonth.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            monthNavCard.addView(btnPrevMonth, LayoutHelper.createLinear(38, 38));
+            int arrowRes = getResDrawable("msg_arrow_back", "ic_ab_back");
+            int arrowTint = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
+            final ImageView btnPrevMonth = new ImageView(context);
+            btnPrevMonth.setScaleType(ImageView.ScaleType.CENTER);
+            if (arrowRes != 0) btnPrevMonth.setImageResource(arrowRes);
+            btnPrevMonth.setColorFilter(new PorterDuffColorFilter(arrowTint, PorterDuff.Mode.SRC_IN));
+            btnPrevMonth.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
+            btnPrevMonth.setLayoutParams(LayoutHelper.createLinear(30, 30));
 
-            monthTitleTv = new TextView(context);
-            monthTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            monthTitleTv.setTypeface(Typeface.DEFAULT_BOLD);
-            monthTitleTv.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-            monthTitleTv.setGravity(Gravity.CENTER);
-            monthNavCard.addView(monthTitleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            final TextView monthChip = MusicStatsActivity.createHeaderChip(context, "");
 
-            btnNextMonth = new TextView(context);
-            btnNextMonth.setText("›");
-            btnNextMonth.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
-            btnNextMonth.setTypeface(Typeface.DEFAULT_BOLD);
-            btnNextMonth.setTextColor(MusicStatsActivity.getAccentColor());
-            btnNextMonth.setGravity(Gravity.CENTER);
-            btnNextMonth.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            monthNavCard.addView(btnNextMonth, LayoutHelper.createLinear(38, 38));
+            final ImageView btnNextMonth = new ImageView(context);
+            btnNextMonth.setScaleType(ImageView.ScaleType.CENTER);
+            if (arrowRes != 0) btnNextMonth.setImageResource(arrowRes);
+            btnNextMonth.setRotation(180f);
+            btnNextMonth.setColorFilter(new PorterDuffColorFilter(arrowTint, PorterDuff.Mode.SRC_IN));
+            btnNextMonth.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
+            btnNextMonth.setLayoutParams(LayoutHelper.createLinear(30, 30));
 
-            // Artists list card
-            LinearLayout card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
-            content.addView(card, LayoutHelper.createLinear(MP, WC));
+            card.addView(MusicStatsActivity.createHeaderWithChipsRow(context, isRussian() ? "Исполнители" : "Artists", btnPrevMonth, monthChip, btnNextMonth), LayoutHelper.createLinear(MP, WC));
 
             emptyTv = new TextView(context);
             emptyTv.setText(isRussian() ? "Пока нет данных за этот месяц." : "No statistics for this month.");
@@ -9164,6 +8082,7 @@ public static StatsStore getInstance(long accountKey) {
             artistsContainer = new LinearLayout(context);
             artistsContainer.setOrientation(LinearLayout.VERTICAL);
             card.addView(artistsContainer, LayoutHelper.createLinear(MP, WC));
+            MusicStatsActivity.addSection(context, content, card);
 
             final Runnable updateMonthView = new Runnable() {
                 @Override
@@ -9172,92 +8091,62 @@ public static StatsStore getInstance(long accountKey) {
                     Calendar nowCal = Calendar.getInstance();
                     boolean isCurrentMonth = (selectedMonthCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) && selectedMonthCal.get(Calendar.MONTH) == nowCal.get(Calendar.MONTH));
                     boolean isFutureMonth = (selectedMonthCal.compareTo(nowCal) > 0);
+                    btnNextMonth.setEnabled(!isCurrentMonth && !isFutureMonth);
+                    btnNextMonth.setAlpha((!isCurrentMonth && !isFutureMonth) ? 1.0f : 0.3f);
 
-                    if (isCurrentMonth || isFutureMonth) {
-                        btnNextMonth.setEnabled(false);
-                        btnNextMonth.setAlpha(0.3f);
-                    } else {
-                        btnNextMonth.setEnabled(true);
-                        btnNextMonth.setAlpha(1.0f);
-                    }
+                    SimpleDateFormat sdf = new SimpleDateFormat(isRu ? "LLL yyyy" : "MMM yyyy", isRu ? Locale.forLanguageTag("ru") : Locale.US);
+                    monthChip.setText(capitalizeFirst(sdf.format(selectedMonthCal.getTime())) + " ▾");
 
-                    SimpleDateFormat sdf = new SimpleDateFormat(isRu ? "LLLL yyyy" : "MMMM yyyy", isRu ? Locale.forLanguageTag("ru") : Locale.US);
-                    monthTitleTv.setText(capitalizeFirst(sdf.format(selectedMonthCal.getTime())));
-
-                    artistsContainer.removeAllViews();
                     List<ArtistItem> artists = StatsStore.getInstance().getTopArtistsForMonth(selectedMonthCal.get(Calendar.YEAR), selectedMonthCal.get(Calendar.MONTH), -1);
 
                     if (artists.isEmpty()) {
+                        artistsContainer.removeAllViews();
                         emptyTv.setVisibility(View.VISIBLE);
                         artistsContainer.setVisibility(View.GONE);
-                    } else {
-                        emptyTv.setVisibility(View.GONE);
-                        artistsContainer.setVisibility(View.VISIBLE);
+                        return;
+                    }
 
+                    emptyTv.setVisibility(View.GONE);
+                    artistsContainer.setVisibility(View.VISIBLE);
+
+                    long maxSec = 1;
+                    for (ArtistItem a : artists) {
+                        if (a.totalSeconds > maxSec) maxSec = a.totalSeconds;
+                    }
+
+                    if (artistsContainer.getChildCount() == artists.size()) {
+                        boolean canReuse = true;
                         for (int i = 0; i < artists.size(); i++) {
-                            ArtistItem a = artists.get(i);
-                            LinearLayout row = new LinearLayout(context);
-                            row.setOrientation(LinearLayout.HORIZONTAL);
-                            row.setGravity(Gravity.CENTER_VERTICAL);
-                            row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
-
-                            TextView rankTv = new TextView(context);
-                            rankTv.setText(String.valueOf(i + 1));
-                            rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                            rankTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            rankTv.setGravity(Gravity.CENTER);
-                            rankTv.setTextColor(i < 3 ? MusicStatsActivity.getAccentColor() : MusicStatsActivity.getTextSecondaryColor());
-                            rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor()));
-                            row.addView(rankTv, LayoutHelper.createLinear(38, 38, 0, 0, 10, 0));
-
-                            LinearLayout textColLayout = new LinearLayout(context);
-                            textColLayout.setOrientation(LinearLayout.VERTICAL);
-
-                            boolean isPlaying = isCurrentlyPlayingArtist(a.artist);
-                            TextView nameTv = new TextView(context);
-                            nameTv.setText((isPlaying ? "▶ " : "") + a.artist);
-                            nameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                            nameTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            nameTv.setTextColor(isPlaying ? 0xFF10B981 : MusicStatsActivity.getTextPrimaryColor());
-                            nameTv.setSingleLine(true);
-                            nameTv.setEllipsize(TextUtils.TruncateAt.END);
-                            textColLayout.addView(nameTv);
-
-                            TextView countTv = new TextView(context);
-                            countTv.setText(MusicStatsActivity.formatArtistSub(a, isRu));
-                            countTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                            countTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                            countTv.setSingleLine(true);
-                            countTv.setEllipsize(TextUtils.TruncateAt.END);
-                            textColLayout.addView(countTv);
-
-                            row.addView(textColLayout, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                            TextView timeTv = new TextView(context);
-                            timeTv.setText(formatDuration(a.totalSeconds, isRu));
-                            timeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                            timeTv.setTextColor(MusicStatsActivity.getAccentColor());
-                            timeTv.setTypeface(Typeface.DEFAULT_BOLD);
-                            timeTv.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
-                            row.addView(timeTv);
-
-                            row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
-                            final String fullArtistName = a.artist;
-                            row.setOnClickListener(new View.OnClickListener() {
-                                @Override
-                                public void onClick(View v) {
-                                    showArtistStatsDialog(fullArtistName, context);
-                                }
-                            });
-
-                            artistsContainer.addView(row);
-
-                            if (i < artists.size() - 1) {
-                                View divider = new View(context);
-                                divider.setBackgroundColor(MusicStatsActivity.getDividerColor());
-                                artistsContainer.addView(divider, LayoutHelper.createLinear(MP, 1, 48, 2, 0, 2));
+                            View v = artistsContainer.getChildAt(i);
+                            ArtistRowHolder h = (v != null && v.getTag() instanceof ArtistRowHolder) ? (ArtistRowHolder) v.getTag() : null;
+                            if (h == null || !h.artist.equals(artists.get(i).artist)) {
+                                canReuse = false;
+                                break;
                             }
                         }
+                        if (canReuse) {
+                            for (int i = 0; i < artists.size(); i++) {
+                                ArtistItem a = artists.get(i);
+                                ArtistRowHolder h = (ArtistRowHolder) artistsContainer.getChildAt(i).getTag();
+                                h.bindArtist(i, a, maxSec, isRu, true, i < artists.size() - 1);
+                            }
+                            return;
+                        }
+                    }
+
+                    artistsContainer.removeAllViews();
+                    for (int i = 0; i < artists.size(); i++) {
+                        ArtistItem a = artists.get(i);
+                        ArtistRowHolder holder = ArtistRowHolder.create(context, a.artist);
+                        holder.bindArtist(i, a, maxSec, isRu, true, i < artists.size() - 1);
+                        final String fullArtistName = a.artist;
+                        holder.root.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showArtistStatsDialog(fullArtistName, context);
+                            }
+                        });
+                        artistsContainer.addView(holder.root, LayoutHelper.createLinear(MP, WC));
                     }
                 }
             };
@@ -9274,6 +8163,35 @@ public static StatsStore getInstance(long accountKey) {
                 public void onClick(View v) {
                     selectedMonthCal.add(Calendar.MONTH, 1);
                     updateMonthView.run();
+                }
+            });
+            monthChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean isRu = isRussian();
+                    SimpleDateFormat sdf = new SimpleDateFormat(isRu ? "LLLL yyyy" : "MMMM yyyy", isRu ? Locale.forLanguageTag("ru") : Locale.US);
+                    final int months = 24;
+                    String[] labels = new String[months];
+                    Calendar cal = Calendar.getInstance();
+                    int selected = -1;
+                    for (int i = 0; i < months; i++) {
+                        labels[i] = capitalizeFirst(sdf.format(cal.getTime()));
+                        if (cal.get(Calendar.YEAR) == selectedMonthCal.get(Calendar.YEAR) && cal.get(Calendar.MONTH) == selectedMonthCal.get(Calendar.MONTH)) {
+                            selected = i;
+                        }
+                        cal.add(Calendar.MONTH, -1);
+                    }
+                    MusicStatsActivity.showCustomDropdown(context, v, labels, selected, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            Calendar target = Calendar.getInstance();
+                            target.add(Calendar.MONTH, -index);
+                            selectedMonthCal.set(Calendar.DAY_OF_MONTH, 1);
+                            selectedMonthCal.set(Calendar.YEAR, target.get(Calendar.YEAR));
+                            selectedMonthCal.set(Calendar.MONTH, target.get(Calendar.MONTH));
+                            updateMonthView.run();
+                        }
+                    });
                 }
             });
 
@@ -9344,30 +8262,264 @@ public static StatsStore getInstance(long accountKey) {
     private static class SongRowHolder {
         final String title;
         final String artist;
+        final LinearLayout root;
+        final TextView rankTv;
         final TextView titleTv;
-        final TextView artistTv;
-        final TextView countTv;
+        final TextView subTv;
+        final TextView valTv;
+        final View meterFill;
+        final View meterTrack;
+        final LinearLayout meterBox;
+        final View divider;
 
-        SongRowHolder(String title, String artist, TextView titleTv, TextView artistTv, TextView countTv) {
+        SongRowHolder(String title, String artist, LinearLayout root, TextView rankTv, TextView titleTv, TextView subTv, TextView valTv, LinearLayout meterBox, View meterFill, View meterTrack, View divider) {
             this.title = title;
             this.artist = artist;
+            this.root = root;
+            this.rankTv = rankTv;
             this.titleTv = titleTv;
-            this.artistTv = artistTv;
-            this.countTv = countTv;
+            this.subTv = subTv;
+            this.valTv = valTv;
+            this.meterBox = meterBox;
+            this.meterFill = meterFill;
+            this.meterTrack = meterTrack;
+            this.divider = divider;
+        }
+
+        static SongRowHolder create(Context context, String title, String artist) {
+            LinearLayout root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setClickable(true);
+            root.setFocusable(true);
+            root.setBackground(Theme.getSelectorDrawable(false));
+
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(10), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
+
+            TextView rankTv = new TextView(context);
+            rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            rankTv.setTypeface(AndroidUtilities.bold());
+            rankTv.setGravity(Gravity.CENTER);
+            row.addView(rankTv, LayoutHelper.createLinear(34, 34, 0, 0, 12, 0));
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(LinearLayout.VERTICAL);
+
+            TextView titleTv = new TextView(context);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+            titleTv.setTypeface(AndroidUtilities.bold());
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(titleTv);
+
+            TextView subTv = new TextView(context);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subTv.setSingleLine(true);
+            subTv.setEllipsize(TextUtils.TruncateAt.END);
+            subTv.setPadding(0, AndroidUtilities.dp(1), 0, 0);
+            col.addView(subTv);
+
+            row.addView(col, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            TextView valTv = new TextView(context);
+            valTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            valTv.setTypeface(AndroidUtilities.bold());
+            valTv.setGravity(Gravity.RIGHT);
+            row.addView(valTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
+
+            root.addView(row, LayoutHelper.createLinear(MP, WC));
+
+            LinearLayout meterBox = new LinearLayout(context);
+            meterBox.setOrientation(LinearLayout.HORIZONTAL);
+            meterBox.setWeightSum(1.0f);
+            View meterFill = new View(context);
+            View meterTrack = new View(context);
+            meterBox.addView(meterFill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
+            meterBox.addView(meterTrack, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
+            root.addView(meterBox, LayoutHelper.createLinear(MP, 3, 67, 0, 21, 8));
+
+            View divider = new View(context);
+            divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
+            root.addView(divider, LayoutHelper.createLinear(MP, 1, 67, 0, 0, 0));
+
+            SongRowHolder h = new SongRowHolder(title, artist, root, rankTv, titleTv, subTv, valTv, meterBox, meterFill, meterTrack, divider);
+            root.setTag(h);
+            return h;
+        }
+
+        static void styleBadge(TextView rankTv, int index, boolean isPlaying) {
+            int acc = MusicStatsActivity.getAccentColor();
+            int green = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+            if (green == 0) green = 0xFF10B981;
+            if (isPlaying) {
+                rankTv.setText("▶");
+                rankTv.setTextColor(green);
+                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), (green & 0x00FFFFFF) | 0x24000000));
+            } else if (index < 3) {
+                rankTv.setText(String.valueOf(index + 1));
+                rankTv.setTextColor(acc);
+                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), (acc & 0x00FFFFFF) | 0x1E000000));
+            } else {
+                rankTv.setText(String.valueOf(index + 1));
+                rankTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor()));
+            }
+        }
+
+        void bindSong(int index, SongItem s, int maxPlays, boolean isRu, boolean showMeter, boolean needDivider) {
+            boolean isPlaying = isCurrentlyPlayingSong(s.artist, s.title);
+            int pCount = Math.max(s.playCount, s.listenTimeSec >= 20 ? 1 : 0);
+            int acc = MusicStatsActivity.getAccentColor();
+            int green = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+            if (green == 0) green = 0xFF10B981;
+
+            styleBadge(rankTv, index, isPlaying);
+            titleTv.setText(s.title);
+            titleTv.setTextColor(isPlaying ? green : MusicStatsActivity.getTextPrimaryColor());
+
+            String subStr = s.artist;
+            if (pCount > 0) {
+                subStr += " • " + pCount + (isRu ? " прослуш." : " plays");
+            }
+            subTv.setText(subStr);
+            subTv.setTextColor(isPlaying ? green : MusicStatsActivity.getTextSecondaryColor());
+
+            valTv.setText(showMeter ? formatTrackDuration(s.listenTimeSec) : MusicStatsActivity.formatSongSub(s, isRu));
+            valTv.setTextColor(isPlaying ? green : (index < 3 ? acc : MusicStatsActivity.getTextSecondaryColor()));
+
+            if (showMeter && maxPlays > 0) {
+                meterBox.setVisibility(View.VISIBLE);
+                float share = Math.max(0.05f, Math.min(1.0f, (float) pCount / (float) maxPlays));
+                ((LinearLayout.LayoutParams) meterFill.getLayoutParams()).weight = share;
+                ((LinearLayout.LayoutParams) meterTrack.getLayoutParams()).weight = Math.max(0.0f, 1.0f - share);
+                meterFill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2), isPlaying ? green : acc));
+                meterTrack.setBackgroundColor(Color.TRANSPARENT);
+                meterBox.requestLayout();
+            } else {
+                meterBox.setVisibility(View.GONE);
+            }
+            divider.setVisibility(needDivider ? View.VISIBLE : View.GONE);
         }
     }
 
     private static class ArtistRowHolder {
         final String artist;
+        final LinearLayout root;
+        final TextView rankTv;
         final TextView nameTv;
+        final TextView subTv;
         final TextView timeTv;
-        final TextView countTv;
+        final LinearLayout meterBox;
+        final View meterFill;
+        final View meterTrack;
+        final View divider;
 
-        ArtistRowHolder(String artist, TextView nameTv, TextView timeTv, TextView countTv) {
+        ArtistRowHolder(String artist, LinearLayout root, TextView rankTv, TextView nameTv, TextView subTv, TextView timeTv, LinearLayout meterBox, View meterFill, View meterTrack, View divider) {
             this.artist = artist;
+            this.root = root;
+            this.rankTv = rankTv;
             this.nameTv = nameTv;
+            this.subTv = subTv;
             this.timeTv = timeTv;
-            this.countTv = countTv;
+            this.meterBox = meterBox;
+            this.meterFill = meterFill;
+            this.meterTrack = meterTrack;
+            this.divider = divider;
+        }
+
+        static ArtistRowHolder create(Context context, String artist) {
+            LinearLayout root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setClickable(true);
+            root.setFocusable(true);
+            root.setBackground(Theme.getSelectorDrawable(false));
+
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(10), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
+
+            TextView rankTv = new TextView(context);
+            rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            rankTv.setTypeface(AndroidUtilities.bold());
+            rankTv.setGravity(Gravity.CENTER);
+            row.addView(rankTv, LayoutHelper.createLinear(34, 34, 0, 0, 12, 0));
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(LinearLayout.VERTICAL);
+
+            TextView nameTv = new TextView(context);
+            nameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+            nameTv.setTypeface(AndroidUtilities.bold());
+            nameTv.setSingleLine(true);
+            nameTv.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(nameTv);
+
+            TextView subTv = new TextView(context);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subTv.setSingleLine(true);
+            subTv.setEllipsize(TextUtils.TruncateAt.END);
+            subTv.setPadding(0, AndroidUtilities.dp(1), 0, 0);
+            col.addView(subTv);
+
+            row.addView(col, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            TextView timeTv = new TextView(context);
+            timeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            timeTv.setTypeface(AndroidUtilities.bold());
+            timeTv.setGravity(Gravity.RIGHT);
+            row.addView(timeTv, LayoutHelper.createLinear(WC, WC, 8, 0, 0, 0));
+
+            root.addView(row, LayoutHelper.createLinear(MP, WC));
+
+            LinearLayout meterBox = new LinearLayout(context);
+            meterBox.setOrientation(LinearLayout.HORIZONTAL);
+            meterBox.setWeightSum(1.0f);
+            View meterFill = new View(context);
+            View meterTrack = new View(context);
+            meterBox.addView(meterFill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
+            meterBox.addView(meterTrack, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
+            root.addView(meterBox, LayoutHelper.createLinear(MP, 3, 67, 0, 21, 8));
+
+            View divider = new View(context);
+            divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
+            root.addView(divider, LayoutHelper.createLinear(MP, 1, 67, 0, 0, 0));
+
+            ArtistRowHolder h = new ArtistRowHolder(artist, root, rankTv, nameTv, subTv, timeTv, meterBox, meterFill, meterTrack, divider);
+            root.setTag(h);
+            return h;
+        }
+
+        void bindArtist(int index, ArtistItem a, long maxSec, boolean isRu, boolean showMeter, boolean needDivider) {
+            boolean isPlaying = isCurrentlyPlayingArtist(a.artist);
+            int acc = MusicStatsActivity.getAccentColor();
+            int green = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+            if (green == 0) green = 0xFF10B981;
+
+            SongRowHolder.styleBadge(rankTv, index, isPlaying);
+            nameTv.setText(a.artist);
+            nameTv.setTextColor(isPlaying ? green : MusicStatsActivity.getTextPrimaryColor());
+
+            subTv.setText(MusicStatsActivity.formatArtistSub(a, isRu));
+            subTv.setTextColor(isPlaying ? green : MusicStatsActivity.getTextSecondaryColor());
+
+            timeTv.setText(showMeter ? formatTrackDuration(a.totalSeconds) : formatDuration(a.totalSeconds, isRu));
+            timeTv.setTextColor(isPlaying ? green : (index < 3 ? acc : MusicStatsActivity.getTextSecondaryColor()));
+
+            if (showMeter && maxSec > 0) {
+                meterBox.setVisibility(View.VISIBLE);
+                float share = Math.max(0.05f, Math.min(1.0f, (float) a.totalSeconds / (float) maxSec));
+                ((LinearLayout.LayoutParams) meterFill.getLayoutParams()).weight = share;
+                ((LinearLayout.LayoutParams) meterTrack.getLayoutParams()).weight = Math.max(0.0f, 1.0f - share);
+                meterFill.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2), isPlaying ? green : acc));
+                meterTrack.setBackgroundColor(Color.TRANSPARENT);
+                meterBox.requestLayout();
+            } else {
+                meterBox.setVisibility(View.GONE);
+            }
+            divider.setVisibility(needDivider ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -10685,7 +9837,7 @@ public static StatsStore getInstance(long accountKey) {
 
         private int selectedCardType = CARD_OVERVIEW;
         private boolean isDarkTheme = true;
-        private int streakStyle = 0;       // 0 = Horizontal breakdown, 1 = Vertical breakdown
+        private int streakStyle = 0;       // 0, 1, 2
         private int overviewPeriod = 0;    // 0 = Today, 1 = All time
         private int topTarget = 0;         // 0 = Songs, 1 = Artists
         private int topPeriod = 0;         // 0 = Today, 1 = All time
@@ -10698,21 +9850,18 @@ public static StatsStore getInstance(long accountKey) {
         private TextView btnSub1_2;
         private TextView btnSub2_0;
         private TextView btnSub2_1;
-
-        private TextView btnThemeDark;
-        private TextView btnThemeLight;
         private final List<TextView> cardTypePills = new ArrayList<TextView>();
 
-        // Settings row controls
-        private TextView btnAvatarToggle;
-        private TextView btnAvatarPick;
-        private TextView btnAvatarReset;
-        private TextView btnUsernameToggle;
-        private TextView btnUsernameEdit;
-        private TextView btnUsernameReset;
-        private TextView btnBgGradient;
-        private TextView btnBgPick;
-        private TextView btnBgReset;
+        private TextCell themeCell;
+        private TextCheckCell swAvatar;
+        private TextCell avatarPickCell;
+        private TextCell avatarResetCell;
+        private TextCheckCell swUsername;
+        private TextCell usernameEditCell;
+        private TextCell usernameResetCell;
+        private TextCell bgGradientCell;
+        private TextCell bgPickCell;
+        private TextCell bgResetCell;
 
         public ShareStatsActivity() {
             this(CARD_OVERVIEW);
@@ -10768,9 +9917,7 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
-            final boolean modernShare = MusicStatsActivity.isModernStyle();
             final boolean isRu = isRussian();
-
             SharedPreferences sp = MusicStatsActivity.getTabPreferences();
             if (sp != null) {
                 sGradientPreset = sp.getInt("share_gradient_preset", 0);
@@ -10788,31 +9935,26 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(28));
             scrollView.addView(root, LayoutHelper.createFrame(MP, WC));
 
-            // 1. TOP: PREVIEW CARD (Seen immediately!)
-            FrameLayout previewCard = new FrameLayout(context);
-            previewCard.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-            previewCard.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6));
+            // 1. Preview + Primary Actions Section
+            LinearLayout previewSection = MusicStatsActivity.createSectionContainer(context);
+            previewSection.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
 
             previewView = new CardPreviewView(context);
-            previewCard.addView(previewView, LayoutHelper.createFrame(MP, WC));
-            root.addView(previewCard, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 14));
+            previewSection.addView(previewView, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 14));
 
-            // 2. ACTION BUTTONS: [ 💾 В галерею ]  [ 📤 Поделиться ]
             LinearLayout actionsRow = new LinearLayout(context);
             actionsRow.setOrientation(LinearLayout.HORIZONTAL);
 
             TextView btnSave = new TextView(context);
             btnSave.setText(isRu ? "В галерею" : "To Gallery");
             btnSave.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            btnSave.setTypeface(Typeface.DEFAULT_BOLD);
+            btnSave.setTypeface(AndroidUtilities.bold());
             btnSave.setGravity(Gravity.CENTER);
-            int saveBg = MusicStatsActivity.getTileBgColor();
-            btnSave.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), saveBg, Theme.getColor(Theme.key_listSelector)));
+            btnSave.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
             btnSave.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-            btnSave.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
+            btnSave.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnSave.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10823,12 +9965,11 @@ public static StatsStore getInstance(long accountKey) {
             TextView btnShare = new TextView(context);
             btnShare.setText(isRu ? "Поделиться" : "Share");
             btnShare.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            btnShare.setTypeface(Typeface.DEFAULT_BOLD);
+            btnShare.setTypeface(AndroidUtilities.bold());
             btnShare.setGravity(Gravity.CENTER);
             btnShare.setTextColor(Color.WHITE);
-            int acc = MusicStatsActivity.getAccentColor();
-            btnShare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), acc, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
-            btnShare.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
+            btnShare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getAccentColor(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+            btnShare.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnShare.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10836,44 +9977,31 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
-            actionsRow.addView(btnSave, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-            View actSpacer = new View(context);
-            actionsRow.addView(actSpacer, LayoutHelper.createLinear(10, MP));
-            actionsRow.addView(btnShare, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-            root.addView(actionsRow, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 16));
+            actionsRow.addView(btnSave, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            actionsRow.addView(new View(context), LayoutHelper.createLinear(10, MP));
+            actionsRow.addView(btnShare, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            previewSection.addView(actionsRow, LayoutHelper.createLinear(MP, WC));
+            MusicStatsActivity.addSection(context, root, previewSection);
 
-            // Section Label: Тип карточки
-            TextView typeHdr = new TextView(context);
-            typeHdr.setText(isRu ? "ТИП КАРТОЧКИ" : "CARD TYPE");
-            typeHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            typeHdr.setTypeface(Typeface.DEFAULT_BOLD);
-            typeHdr.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-            typeHdr.setPadding(AndroidUtilities.dp(4), 0, 0, AndroidUtilities.dp(8));
-            root.addView(typeHdr, LayoutHelper.createLinear(MP, WC));
+            // 2. 1-Tap Card Type & Sub-options Section
+            LinearLayout typeSection = MusicStatsActivity.createSectionContainer(context);
+            typeSection.addView(MusicStatsActivity.createHeaderCell(context, isRu ? "Тип карточки" : "Card Type"), LayoutHelper.createLinear(MP, WC));
 
-            // 3. CARD TYPE SELECTOR: Segmented Control
-            LinearLayout typesTrack = modernShare ? createSegmentedTrack(context) : new LinearLayout(context);
-            typesTrack.setOrientation(LinearLayout.HORIZONTAL);
-
+            LinearLayout typesTrack = MusicStatsActivity.createSegmentedTrack(context);
             final String[] typeLabels = new String[]{
                 isRu ? "Стрик" : "Streak",
                 isRu ? "Обзор" : "Overview",
                 isRu ? "Топ" : "Top",
                 isRu ? "Неделя" : "Weekly"
             };
-
             cardTypePills.clear();
             for (int i = 0; i < typeLabels.length; i++) {
                 final int typeIndex = i;
-                TextView pill = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, typeLabels[i]);
-                if (modernShare) {
-                    pill.setText(typeLabels[i]);
-                    pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                    pill.setGravity(Gravity.CENTER);
-                    pill.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
-                } else {
-                    pill.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
-                }
+                TextView pill = new TextView(context);
+                pill.setText(typeLabels[i]);
+                pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                pill.setGravity(Gravity.CENTER);
+                pill.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
                 pill.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -10884,63 +10012,34 @@ public static StatsStore getInstance(long accountKey) {
                     }
                 });
                 cardTypePills.add(pill);
-                if (modernShare) {
-                    typesTrack.addView(pill, new LinearLayout.LayoutParams(0, WC, 1.0f));
-                } else {
-                    typesTrack.addView(pill, LayoutHelper.createLinear(WC, 34, 0, 0, 8, 0));
-                }
+                typesTrack.addView(pill, new LinearLayout.LayoutParams(0, WC, 1.0f));
             }
+            typeSection.addView(typesTrack, LayoutHelper.createLinear(MP, WC, 21, 2, 21, 10));
 
-            if (modernShare) {
-                root.addView(typesTrack, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
-            } else {
-                HorizontalScrollView typesScroll = new HorizontalScrollView(context);
-                typesScroll.setHorizontalScrollBarEnabled(false);
-                typesScroll.addView(typesTrack, LayoutHelper.createFrame(WC, WC));
-                root.addView(typesScroll, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 10));
+            subTabRow1 = MusicStatsActivity.createSegmentedTrack(context);
+            btnSub1_0 = new TextView(context);
+            btnSub1_1 = new TextView(context);
+            btnSub1_2 = new TextView(context);
+            for (TextView b : new TextView[]{btnSub1_0, btnSub1_1, btnSub1_2}) {
+                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                b.setGravity(Gravity.CENTER);
+                b.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(7), AndroidUtilities.dp(8), AndroidUtilities.dp(7));
+                subTabRow1.addView(b, new LinearLayout.LayoutParams(0, WC, 1.0f));
             }
+            typeSection.addView(subTabRow1, LayoutHelper.createLinear(MP, WC, 21, 0, 21, 8));
 
-            // 4. CONTEXTUAL SUB-TABS (Period / Style)
-            subTabRow1 = modernShare ? createSegmentedTrack(context) : new LinearLayout(context);
-            subTabRow1.setOrientation(LinearLayout.HORIZONTAL);
-            btnSub1_0 = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, "");
-            btnSub1_1 = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, "");
-            btnSub1_2 = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, "");
-            if (modernShare) {
-                for (TextView b : new TextView[]{btnSub1_0, btnSub1_1, btnSub1_2}) {
-                    b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                    b.setGravity(Gravity.CENTER);
-                    b.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(7), AndroidUtilities.dp(8), AndroidUtilities.dp(7));
-                }
-                subTabRow1.addView(btnSub1_0, new LinearLayout.LayoutParams(0, WC, 1.0f));
-                subTabRow1.addView(btnSub1_1, new LinearLayout.LayoutParams(0, WC, 1.0f));
-                subTabRow1.addView(btnSub1_2, new LinearLayout.LayoutParams(0, WC, 1.0f));
-            } else {
-                subTabRow1.addView(btnSub1_0, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                subTabRow1.addView(btnSub1_1, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                subTabRow1.addView(btnSub1_2, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
+            subTabRow2 = MusicStatsActivity.createSegmentedTrack(context);
+            btnSub2_0 = new TextView(context);
+            btnSub2_1 = new TextView(context);
+            btnSub2_0.setText(isRu ? "За сегодня" : "Today");
+            btnSub2_1.setText(isRu ? "За все время" : "All time");
+            for (TextView b : new TextView[]{btnSub2_0, btnSub2_1}) {
+                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                b.setGravity(Gravity.CENTER);
+                b.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(7), AndroidUtilities.dp(8), AndroidUtilities.dp(7));
+                subTabRow2.addView(b, new LinearLayout.LayoutParams(0, WC, 1.0f));
             }
-            root.addView(subTabRow1, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 6));
-
-            subTabRow2 = modernShare ? createSegmentedTrack(context) : new LinearLayout(context);
-            subTabRow2.setOrientation(LinearLayout.HORIZONTAL);
-            btnSub2_0 = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, isRu ? "За сегодня" : "Today");
-            btnSub2_1 = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, isRu ? "За все время" : "All time");
-            if (modernShare) {
-                btnSub2_0.setText(isRu ? "За сегодня" : "Today");
-                btnSub2_1.setText(isRu ? "За все время" : "All time");
-                for (TextView b : new TextView[]{btnSub2_0, btnSub2_1}) {
-                    b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                    b.setGravity(Gravity.CENTER);
-                    b.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(7), AndroidUtilities.dp(8), AndroidUtilities.dp(7));
-                }
-                subTabRow2.addView(btnSub2_0, new LinearLayout.LayoutParams(0, WC, 1.0f));
-                subTabRow2.addView(btnSub2_1, new LinearLayout.LayoutParams(0, WC, 1.0f));
-            } else {
-                subTabRow2.addView(btnSub2_0, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-                subTabRow2.addView(btnSub2_1, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(30), 1.0f));
-            }
-            root.addView(subTabRow2, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 14));
+            typeSection.addView(subTabRow2, LayoutHelper.createLinear(MP, WC, 21, 0, 21, 12));
 
             btnSub1_0.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -10952,7 +10051,6 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-
             btnSub1_1.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10963,7 +10061,6 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-
             btnSub1_2.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10972,7 +10069,6 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-
             btnSub2_0.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10981,7 +10077,6 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-
             btnSub2_1.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -10991,10 +10086,11 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
-            // 5. CARD SETTINGS / APPEARANCE PANEL
-            buildSettingsCard(context, root);
+            MusicStatsActivity.addSection(context, root, typeSection);
 
-            updateThemeButtons();
+            // 3. Card Settings Section (Native Cells + Colorful Icons)
+            buildSettingsSection(context, root);
+
             updateSettingsUI();
             updateTypeButtons();
             updateSubTabRows();
@@ -11003,135 +10099,47 @@ public static StatsStore getInstance(long accountKey) {
             return fragmentView;
         }
 
-        private static TextView createSettingsButton(Context context, String text) {
-            TextView tv = new TextView(context);
-            tv.setText(text);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10), 0);
-            return tv;
-        }
-
-        private static void applySettingsBtnStyle(TextView tv, boolean active, boolean enabled, boolean isDark) {
-            int activeBg = MusicStatsActivity.getAccentColor();
-            int inactiveBg = MusicStatsActivity.getTileBgColor();
-            int textColor = active ? Color.WHITE : MusicStatsActivity.getTextPrimaryColor();
-
-            tv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), active ? activeBg : inactiveBg));
-            tv.setTextColor(textColor);
-            tv.setAlpha(enabled ? 1.0f : 0.35f);
-            tv.setEnabled(enabled);
-        }
-
-        private void buildSettingsCard(final Context context, LinearLayout parent) {
+        private void buildSettingsSection(final Context context, LinearLayout parent) {
             final boolean isRu = isRussian();
-            final boolean modernShare = MusicStatsActivity.isModernStyle();
-            LinearLayout card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+            LinearLayout card = MusicStatsActivity.createSectionContainer(context);
+            card.addView(MusicStatsActivity.createHeaderCell(context, isRu ? "Настройки карточки" : "Card Settings"), LayoutHelper.createLinear(MP, WC));
 
-            TextView header = MusicStatsActivity.createCardHeader(context, isRu ? "НАСТРОЙКИ КАРТОЧКИ" : "CARD SETTINGS");
-            header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            header.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-            card.addView(header);
-
-            // Row 0: Card Theme
-            LinearLayout rowTheme = new LinearLayout(context);
-            rowTheme.setOrientation(LinearLayout.HORIZONTAL);
-            rowTheme.setGravity(Gravity.CENTER_VERTICAL);
-            rowTheme.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-
-            TextView lblTheme = new TextView(context);
-            lblTheme.setText(isRu ? "Тема карточки:" : "Card theme:");
-            lblTheme.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            lblTheme.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            rowTheme.addView(lblTheme, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            LinearLayout themeTrack = modernShare ? createSegmentedTrack(context) : new LinearLayout(context);
-            themeTrack.setOrientation(LinearLayout.HORIZONTAL);
-
-            btnThemeDark = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, isRu ? "Тёмная" : "Dark");
-            btnThemeLight = modernShare ? new TextView(context) : MusicStatsActivity.createFilterPill(context, isRu ? "Светлая" : "Light");
-
-            if (modernShare) {
-                btnThemeDark.setText(isRu ? "Тёмная" : "Dark");
-                btnThemeLight.setText(isRu ? "Светлая" : "Light");
-                for (TextView b : new TextView[]{btnThemeDark, btnThemeLight}) {
-                    b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                    b.setGravity(Gravity.CENTER);
-                    b.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
-                }
-                themeTrack.addView(btnThemeDark, LayoutHelper.createLinear(WC, WC));
-                themeTrack.addView(btnThemeLight, LayoutHelper.createLinear(WC, WC));
-            } else {
-                btnThemeDark.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
-                btnThemeLight.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
-                themeTrack.addView(btnThemeDark, LayoutHelper.createLinear(WC, 30, 0, 0, 6, 0));
-                themeTrack.addView(btnThemeLight, LayoutHelper.createLinear(WC, 30));
-            }
-
-            btnThemeDark.setOnClickListener(new View.OnClickListener() {
+            themeCell = MusicStatsActivity.createCell(context);
+            themeCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    isDarkTheme = true;
-                    updateThemeButtons();
-                    updateSettingsUI();
-                    updatePreview();
+                    String[] themes = new String[]{isRu ? "Тёмная" : "Dark", isRu ? "Светлая" : "Light"};
+                    MusicStatsActivity.showCustomDropdown(context, v, themes, isDarkTheme ? 0 : 1, new OnDropdownSelectedListener() {
+                        @Override
+                        public void onSelected(int index) {
+                            isDarkTheme = (index == 0);
+                            updateSettingsUI();
+                            updatePreview();
+                        }
+                    });
                 }
             });
+            card.addView(themeCell, LayoutHelper.createLinear(MP, WC));
 
-            btnThemeLight.setOnClickListener(new View.OnClickListener() {
+            swAvatar = new TextCheckCell(context);
+            swAvatar.setBackground(Theme.getSelectorDrawable(false));
+            int avIcon = getResDrawable("msg_premium_avatar", "chats_archiveavatar");
+            if (avIcon != 0) swAvatar.setColorfullIcon(0xFF3B82F6, avIcon);
+            swAvatar.setTextAndCheck(isRu ? "Аватар профиля" : "Profile avatar", sShowAvatar, true);
+            swAvatar.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    isDarkTheme = false;
-                    updateThemeButtons();
+                    sShowAvatar = !swAvatar.isChecked();
+                    swAvatar.setChecked(sShowAvatar);
                     updateSettingsUI();
                     updatePreview();
                 }
             });
+            card.addView(swAvatar, LayoutHelper.createLinear(MP, WC));
 
-            rowTheme.addView(themeTrack, LayoutHelper.createLinear(WC, WC));
-            card.addView(rowTheme);
-
-            // Row 1: Avatar
-            LinearLayout rowAvatar = new LinearLayout(context);
-            rowAvatar.setOrientation(LinearLayout.VERTICAL);
-            rowAvatar.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-
-            LinearLayout rowAvatarTop = new LinearLayout(context);
-            rowAvatarTop.setOrientation(LinearLayout.HORIZONTAL);
-            rowAvatarTop.setGravity(Gravity.CENTER_VERTICAL);
-
-            TextView lblAvatar = new TextView(context);
-            lblAvatar.setText(isRu ? "Аватар профиля" : "Profile avatar");
-            lblAvatar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            lblAvatar.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            rowAvatarTop.addView(lblAvatar, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            final android.widget.Switch swAvatar = new android.widget.Switch(context);
-            swAvatar.setChecked(sShowAvatar);
-            swAvatar.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                    sShowAvatar = isChecked;
-                    updateSettingsUI();
-                    updatePreview();
-                }
-            });
-            rowAvatarTop.addView(swAvatar, LayoutHelper.createLinear(WC, WC));
-            rowAvatar.addView(rowAvatarTop, LayoutHelper.createLinear(MP, WC));
-
-            LinearLayout rowAvatarBtns = new LinearLayout(context);
-            rowAvatarBtns.setOrientation(LinearLayout.HORIZONTAL);
-            rowAvatarBtns.setPadding(0, AndroidUtilities.dp(6), 0, 0);
-
-            btnAvatarToggle = createSettingsButton(context, "");
-            btnAvatarToggle.setVisibility(View.GONE);
-
-            btnAvatarPick = createSettingsButton(context, isRu ? "Из галереи" : "Gallery");
-            btnAvatarPick.setOnClickListener(new View.OnClickListener() {
+            avatarPickCell = MusicStatsActivity.createCell(context);
+            avatarPickCell.setText(isRu ? "Выбрать аватар из галереи" : "Choose avatar from gallery", true);
+            avatarPickCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     try {
@@ -11143,10 +10151,12 @@ public static StatsStore getInstance(long accountKey) {
                     }
                 }
             });
-            rowAvatarBtns.addView(btnAvatarPick, LayoutHelper.createLinear(WC, 32, 0, 0, 8, 0));
+            card.addView(avatarPickCell, LayoutHelper.createLinear(MP, WC));
 
-            btnAvatarReset = createSettingsButton(context, isRu ? "Сброс" : "Reset");
-            btnAvatarReset.setOnClickListener(new View.OnClickListener() {
+            avatarResetCell = MusicStatsActivity.createCell(context);
+            avatarResetCell.setColors(Theme.key_text_RedBold, Theme.key_text_RedBold);
+            avatarResetCell.setText(isRu ? "Сбросить аватар" : "Reset avatar", true);
+            avatarResetCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     sCustomAvatar = null;
@@ -11154,68 +10164,49 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-            rowAvatarBtns.addView(btnAvatarReset, LayoutHelper.createLinear(WC, 32));
-            rowAvatar.addView(rowAvatarBtns, LayoutHelper.createLinear(MP, WC));
-            card.addView(rowAvatar);
+            card.addView(avatarResetCell, LayoutHelper.createLinear(MP, WC));
 
-            // Row 2: Username
-            LinearLayout rowUsername = new LinearLayout(context);
-            rowUsername.setOrientation(LinearLayout.VERTICAL);
-            rowUsername.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-
-            LinearLayout rowUsernameTop = new LinearLayout(context);
-            rowUsernameTop.setOrientation(LinearLayout.HORIZONTAL);
-            rowUsernameTop.setGravity(Gravity.CENTER_VERTICAL);
-
-            TextView lblUsername = new TextView(context);
-            lblUsername.setText(isRu ? "Имя в карточке" : "Username");
-            lblUsername.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            lblUsername.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            rowUsernameTop.addView(lblUsername, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-            final android.widget.Switch swUsername = new android.widget.Switch(context);
-            swUsername.setChecked(sShowUsername);
-            swUsername.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            swUsername = new TextCheckCell(context);
+            swUsername.setBackground(Theme.getSelectorDrawable(false));
+            int unIcon = getResDrawable("filled_username", "menu_username_set");
+            if (unIcon != 0) swUsername.setColorfullIcon(0xFF10B981, unIcon);
+            swUsername.setTextAndCheck(isRu ? "Имя в карточке" : "Username", sShowUsername, true);
+            swUsername.setOnClickListener(new View.OnClickListener() {
                 @Override
-                public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                    sShowUsername = isChecked;
+                public void onClick(View v) {
+                    sShowUsername = !swUsername.isChecked();
+                    swUsername.setChecked(sShowUsername);
                     updateSettingsUI();
                     updatePreview();
                 }
             });
-            rowUsernameTop.addView(swUsername, LayoutHelper.createLinear(WC, WC));
-            rowUsername.addView(rowUsernameTop, LayoutHelper.createLinear(MP, WC));
+            card.addView(swUsername, LayoutHelper.createLinear(MP, WC));
 
-            LinearLayout rowUsernameBtns = new LinearLayout(context);
-            rowUsernameBtns.setOrientation(LinearLayout.HORIZONTAL);
-            rowUsernameBtns.setPadding(0, AndroidUtilities.dp(6), 0, 0);
-
-            btnUsernameToggle = createSettingsButton(context, "");
-            btnUsernameToggle.setVisibility(View.GONE);
-
-            btnUsernameEdit = createSettingsButton(context, isRu ? "Изменить" : "Edit");
-            btnUsernameEdit.setOnClickListener(new View.OnClickListener() {
+            usernameEditCell = MusicStatsActivity.createCell(context);
+            usernameEditCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     AlertDialog.Builder b = new AlertDialog.Builder(context);
                     b.setTitle(isRussian() ? "Имя пользователя" : "Username");
-                    final EditText et = new EditText(context);
+                    final EditTextBoldCursor et = new EditTextBoldCursor(context);
                     et.setText(sCustomUsername != null ? sCustomUsername : getDefaultUsername());
+                    et.setSelection(et.getText().length());
                     et.setSingleLine(true);
+                    et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
                     et.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                    et.setHintColor(Theme.getColor(Theme.key_dialogTextHint));
+                    et.setCursorColor(Theme.getColor(Theme.key_dialogTextBlack));
+                    et.setCursorSize(AndroidUtilities.dp(20));
+                    et.setLineColors(Theme.getColor(Theme.key_windowBackgroundWhiteInputField), Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated), Theme.getColor(Theme.key_text_RedBold));
                     FrameLayout frame = new FrameLayout(context);
-                    frame.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
+                    frame.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), AndroidUtilities.dp(8));
                     frame.addView(et, LayoutHelper.createFrame(MP, WC));
                     b.setView(frame);
                     b.setPositiveButton(isRussian() ? "Сохранить" : "Save", new AlertDialog.OnButtonClickListener() {
                         @Override
                         public void onClick(AlertDialog dialog, int which) {
                             String input = et.getText().toString().trim();
-                            if (!TextUtils.isEmpty(input)) {
-                                sCustomUsername = input;
-                            } else {
-                                sCustomUsername = null;
-                            }
+                            sCustomUsername = !TextUtils.isEmpty(input) ? input : null;
                             updateSettingsUI();
                             updatePreview();
                         }
@@ -11224,10 +10215,12 @@ public static StatsStore getInstance(long accountKey) {
                     showDialog(b.create());
                 }
             });
-            rowUsernameBtns.addView(btnUsernameEdit, LayoutHelper.createLinear(WC, 32, 0, 0, 8, 0));
+            card.addView(usernameEditCell, LayoutHelper.createLinear(MP, WC));
 
-            btnUsernameReset = createSettingsButton(context, isRu ? "Сброс" : "Reset");
-            btnUsernameReset.setOnClickListener(new View.OnClickListener() {
+            usernameResetCell = MusicStatsActivity.createCell(context);
+            usernameResetCell.setColors(Theme.key_text_RedBold, Theme.key_text_RedBold);
+            usernameResetCell.setText(isRu ? "Сбросить имя" : "Reset username", true);
+            usernameResetCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     sCustomUsername = null;
@@ -11235,34 +10228,16 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-            rowUsernameBtns.addView(btnUsernameReset, LayoutHelper.createLinear(WC, 32));
-            rowUsername.addView(rowUsernameBtns, LayoutHelper.createLinear(MP, WC));
-            card.addView(rowUsername);
-
-            // Row 3: Background
-            LinearLayout rowBg = new LinearLayout(context);
-            rowBg.setOrientation(LinearLayout.VERTICAL);
-
-            TextView lblBg = new TextView(context);
-            lblBg.setText(isRu ? "Фон карточки" : "Card Background");
-            lblBg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            lblBg.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            lblBg.setPadding(0, 0, 0, AndroidUtilities.dp(6));
-            rowBg.addView(lblBg, LayoutHelper.createLinear(MP, WC));
-
-            LinearLayout rowBgBtns = new LinearLayout(context);
-            rowBgBtns.setOrientation(LinearLayout.HORIZONTAL);
+            card.addView(usernameResetCell, LayoutHelper.createLinear(MP, WC));
 
             final String[] pNamesRu = new String[]{"Аврора", "Неон", "Изумруд", "Закат"};
             final String[] pNamesEn = new String[]{"Aurora", "Neon", "Emerald", "Sunset"};
-
-            btnBgGradient = createSettingsButton(context, isRu ? "Градиент ▾" : "Gradient ▾");
-            btnBgGradient.setOnClickListener(new View.OnClickListener() {
+            bgGradientCell = MusicStatsActivity.createCell(context);
+            bgGradientCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    sIsCustomBg = false;
                     final String[] presets = isRu ? pNamesRu : pNamesEn;
-                    MusicStatsActivity.showCustomDropdown(context, v, presets, sGradientPreset, true, new Main.OnDropdownSelectedListener() {
+                    MusicStatsActivity.showCustomDropdown(context, v, presets, sIsCustomBg ? -1 : sGradientPreset, true, new Main.OnDropdownSelectedListener() {
                         @Override
                         public void onSelected(int index) {
                             sGradientPreset = index;
@@ -11277,10 +10252,13 @@ public static StatsStore getInstance(long accountKey) {
                     });
                 }
             });
-            rowBgBtns.addView(btnBgGradient, LayoutHelper.createLinear(WC, 32, 0, 0, 8, 0));
+            card.addView(bgGradientCell, LayoutHelper.createLinear(MP, WC));
 
-            btnBgPick = createSettingsButton(context, isRu ? "Из галереи" : "Gallery");
-            btnBgPick.setOnClickListener(new View.OnClickListener() {
+            bgPickCell = MusicStatsActivity.createCell(context);
+            int galIcon = getResDrawable("msg_gallery", "ic_gallery_background");
+            bgPickCell.setText(isRu ? "Выбрать фон из галереи" : "Choose background from gallery", false);
+            if (galIcon != 0) bgPickCell.setColorfulIcon(0xFF8B5CF6, 0xFF6366F1, galIcon);
+            bgPickCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     try {
@@ -11292,10 +10270,12 @@ public static StatsStore getInstance(long accountKey) {
                     }
                 }
             });
-            rowBgBtns.addView(btnBgPick, LayoutHelper.createLinear(WC, 32, 0, 0, 8, 0));
+            card.addView(bgPickCell, LayoutHelper.createLinear(MP, WC));
 
-            btnBgReset = createSettingsButton(context, isRu ? "Сброс" : "Reset");
-            btnBgReset.setOnClickListener(new View.OnClickListener() {
+            bgResetCell = MusicStatsActivity.createCell(context);
+            bgResetCell.setColors(Theme.key_text_RedBold, Theme.key_text_RedBold);
+            bgResetCell.setText(isRu ? "Сбросить фон" : "Reset background", false);
+            bgResetCell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     sCustomBg = null;
@@ -11309,120 +10289,67 @@ public static StatsStore getInstance(long accountKey) {
                     updatePreview();
                 }
             });
-            rowBgBtns.addView(btnBgReset, LayoutHelper.createLinear(WC, 32));
-            rowBg.addView(rowBgBtns, LayoutHelper.createLinear(MP, WC));
-            card.addView(rowBg);
+            card.addView(bgResetCell, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(card, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
+            MusicStatsActivity.addSection(context, parent, card);
         }
 
         private void updateSettingsUI() {
             boolean isRu = isRussian();
-            boolean isDark = Theme.isCurrentThemeDark();
-
-            if (btnAvatarToggle != null) {
-                btnAvatarToggle.setText(sShowAvatar ? (isRu ? "Вкл" : "On") : (isRu ? "Выкл" : "Off"));
-                applySettingsBtnStyle(btnAvatarToggle, sShowAvatar, true, isDark);
+            if (themeCell != null) {
+                int thIcon = getResDrawable("msg_theme", "msg_palette");
+                String val = isDarkTheme ? (isRu ? "Тёмная" : "Dark") : (isRu ? "Светлая" : "Light");
+                if (thIcon != 0) {
+                    themeCell.setTextAndValueAndColorfulIcon(isRu ? "Тема карточки" : "Card theme", val, false, thIcon, 0xFF6366F1, 0xFF8B5CF6, true);
+                } else {
+                    themeCell.setTextAndValue(isRu ? "Тема карточки" : "Card theme", val, true);
+                }
             }
-            if (btnAvatarPick != null) {
-                applySettingsBtnStyle(btnAvatarPick, sShowAvatar && sCustomAvatar != null, sShowAvatar, isDark);
+            if (swAvatar != null && swAvatar.isChecked() != sShowAvatar) {
+                swAvatar.setChecked(sShowAvatar);
             }
-            if (btnAvatarReset != null) {
-                applySettingsBtnStyle(btnAvatarReset, false, sShowAvatar && sCustomAvatar != null, isDark);
+            if (avatarPickCell != null) {
+                avatarPickCell.setVisibility(sShowAvatar ? View.VISIBLE : View.GONE);
             }
-            if (btnUsernameToggle != null) {
-                btnUsernameToggle.setText(sShowUsername ? (isRu ? "Вкл" : "On") : (isRu ? "Выкл" : "Off"));
-                applySettingsBtnStyle(btnUsernameToggle, sShowUsername, true, isDark);
+            if (avatarResetCell != null) {
+                avatarResetCell.setVisibility(sShowAvatar && sCustomAvatar != null ? View.VISIBLE : View.GONE);
             }
-            if (btnUsernameEdit != null) {
-                applySettingsBtnStyle(btnUsernameEdit, sShowUsername && sCustomUsername != null, sShowUsername, isDark);
+            if (swUsername != null && swUsername.isChecked() != sShowUsername) {
+                swUsername.setChecked(sShowUsername);
             }
-            if (btnUsernameReset != null) {
-                applySettingsBtnStyle(btnUsernameReset, false, sShowUsername && sCustomUsername != null, isDark);
+            if (usernameEditCell != null) {
+                usernameEditCell.setVisibility(sShowUsername ? View.VISIBLE : View.GONE);
+                String nameVal = sCustomUsername != null ? sCustomUsername : getDefaultUsername();
+                usernameEditCell.setTextAndValue(isRu ? "Имя пользователя" : "Username", nameVal, true);
+            }
+            if (usernameResetCell != null) {
+                usernameResetCell.setVisibility(sShowUsername && sCustomUsername != null ? View.VISIBLE : View.GONE);
             }
             final String[] pNamesRu = new String[]{"Аврора", "Неон", "Изумруд", "Закат"};
             final String[] pNamesEn = new String[]{"Aurora", "Neon", "Emerald", "Sunset"};
-            if (btnBgGradient != null) {
-                String curPreset = isRu ? pNamesRu[sGradientPreset] : pNamesEn[sGradientPreset];
-                btnBgGradient.setText(isRu ? ("Градиент: " + curPreset + " ▾") : ("Gradient: " + curPreset + " ▾"));
-                applySettingsBtnStyle(btnBgGradient, !sIsCustomBg, true, isDark);
-            }
-            if (btnBgPick != null) {
-                applySettingsBtnStyle(btnBgPick, sIsCustomBg, true, isDark);
-            }
-            if (btnBgReset != null) {
-                applySettingsBtnStyle(btnBgReset, false, sIsCustomBg || sCustomBg != null, isDark);
-            }
-        }
-
-        @Override
-        public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-                try {
-                    Activity act = getParentActivity();
-                    if (act == null && LaunchActivity.instance != null) act = LaunchActivity.instance;
-                    if (act != null) {
-                        InputStream is = act.getContentResolver().openInputStream(data.getData());
-                        Bitmap b = BitmapFactory.decodeStream(is);
-                        if (is != null) is.close();
-                        if (b != null) {
-                            if (requestCode == REQUEST_PICK_AVATAR) {
-                                sCustomAvatar = b;
-                            } else if (requestCode == REQUEST_PICK_BG) {
-                                sCustomBg = b;
-                                sIsCustomBg = true;
-                            }
-                            updateSettingsUI();
-                            updatePreview();
-                        }
-                    }
-                } catch (Throwable t) {
-                    FileLog.e(t);
+            if (bgGradientCell != null) {
+                String curPreset = sIsCustomBg ? (isRu ? "Своё фото" : "Custom photo") : (isRu ? pNamesRu[sGradientPreset] : pNamesEn[sGradientPreset]);
+                int palIcon = getResDrawable("msg_palette", "msg_theme");
+                if (palIcon != 0) {
+                    bgGradientCell.setTextAndValueAndColorfulIcon(isRu ? "Фон карточки" : "Card Background", curPreset, false, palIcon, 0xFFF59E0B, 0xFFEA580C, true);
+                } else {
+                    bgGradientCell.setTextAndValue(isRu ? "Фон карточки" : "Card Background", curPreset, true);
                 }
             }
-        }
-
-        private static void applyModernTabStyle(TextView tv, boolean selected) {
-            if (tv == null) return;
-            int acc = MusicStatsActivity.getAccentColor();
-            if (selected) {
-                tv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), acc));
-                tv.setTextColor(Color.WHITE);
-                tv.setTypeface(Typeface.DEFAULT_BOLD);
-            } else {
-                tv.setBackground(null);
-                tv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            boolean hasCustomBg = sIsCustomBg || sCustomBg != null || sGradientPreset != 0;
+            if (bgPickCell != null) {
+                bgPickCell.setNeedDivider(hasCustomBg);
             }
-        }
-
-        private static LinearLayout createSegmentedTrack(Context context) {
-            LinearLayout track = new LinearLayout(context);
-            track.setOrientation(LinearLayout.HORIZONTAL);
-            track.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor()));
-            track.setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
-            return track;
-        }
-
-        private void updateThemeButtons() {
-            if (btnThemeDark == null || btnThemeLight == null) return;
-            if (MusicStatsActivity.isModernStyle()) {
-                applyModernTabStyle(btnThemeDark, isDarkTheme);
-                applyModernTabStyle(btnThemeLight, !isDarkTheme);
-            } else {
-                MusicStatsActivity.applyPillStyle(btnThemeDark, isDarkTheme);
-                MusicStatsActivity.applyPillStyle(btnThemeLight, !isDarkTheme);
+            if (bgResetCell != null) {
+                bgResetCell.setVisibility(hasCustomBg ? View.VISIBLE : View.GONE);
             }
         }
 
         private void updateTypeButtons() {
             for (int i = 0; i < cardTypePills.size(); i++) {
                 TextView pill = cardTypePills.get(i);
-                if (pill == null) continue;
-                if (MusicStatsActivity.isModernStyle()) {
-                    applyModernTabStyle(pill, selectedCardType == i);
-                } else {
-                    MusicStatsActivity.applyPillStyle(pill, selectedCardType == i);
+                if (pill != null) {
+                    MusicStatsActivity.applySegmentedTabStyle(pill, selectedCardType == i);
                 }
             }
         }
@@ -11430,7 +10357,6 @@ public static StatsStore getInstance(long accountKey) {
         private void updateSubTabRows() {
             if (subTabRow1 == null) return;
             boolean isRu = isRussian();
-
             if (selectedCardType == CARD_STREAK) {
                 subTabRow1.setVisibility(View.VISIBLE);
                 subTabRow2.setVisibility(View.GONE);
@@ -11460,33 +10386,44 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         private void updateSubTabButtons() {
-            if (MusicStatsActivity.isModernStyle()) {
-                if (selectedCardType == CARD_STREAK) {
-                    applyModernTabStyle(btnSub1_0, streakStyle == 0);
-                    applyModernTabStyle(btnSub1_1, streakStyle == 1);
-                    applyModernTabStyle(btnSub1_2, streakStyle == 2);
-                } else if (selectedCardType == CARD_OVERVIEW) {
-                    applyModernTabStyle(btnSub1_0, overviewPeriod == 0);
-                    applyModernTabStyle(btnSub1_1, overviewPeriod == 1);
-                } else if (selectedCardType == CARD_TOP) {
-                    applyModernTabStyle(btnSub1_0, topTarget == 0);
-                    applyModernTabStyle(btnSub1_1, topTarget == 1);
-                    applyModernTabStyle(btnSub2_0, topPeriod == 0);
-                    applyModernTabStyle(btnSub2_1, topPeriod == 1);
-                }
-            } else {
-                if (selectedCardType == CARD_STREAK) {
-                    MusicStatsActivity.applyPillStyle(btnSub1_0, streakStyle == 0);
-                    MusicStatsActivity.applyPillStyle(btnSub1_1, streakStyle == 1);
-                    MusicStatsActivity.applyPillStyle(btnSub1_2, streakStyle == 2);
-                } else if (selectedCardType == CARD_OVERVIEW) {
-                    MusicStatsActivity.applyPillStyle(btnSub1_0, overviewPeriod == 0);
-                    MusicStatsActivity.applyPillStyle(btnSub1_1, overviewPeriod == 1);
-                } else if (selectedCardType == CARD_TOP) {
-                    MusicStatsActivity.applyPillStyle(btnSub1_0, topTarget == 0);
-                    MusicStatsActivity.applyPillStyle(btnSub1_1, topTarget == 1);
-                    MusicStatsActivity.applyPillStyle(btnSub2_0, topPeriod == 0);
-                    MusicStatsActivity.applyPillStyle(btnSub2_1, topPeriod == 1);
+            if (selectedCardType == CARD_STREAK) {
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_0, streakStyle == 0);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_1, streakStyle == 1);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_2, streakStyle == 2);
+            } else if (selectedCardType == CARD_OVERVIEW) {
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_0, overviewPeriod == 0);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_1, overviewPeriod == 1);
+            } else if (selectedCardType == CARD_TOP) {
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_0, topTarget == 0);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub1_1, topTarget == 1);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub2_0, topPeriod == 0);
+                MusicStatsActivity.applySegmentedTabStyle(btnSub2_1, topPeriod == 1);
+            }
+        }
+
+        @Override
+        public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    Activity act = getParentActivity();
+                    if (act == null && LaunchActivity.instance != null) act = LaunchActivity.instance;
+                    if (act != null) {
+                        InputStream is = act.getContentResolver().openInputStream(data.getData());
+                        Bitmap b = BitmapFactory.decodeStream(is);
+                        if (is != null) is.close();
+                        if (b != null) {
+                            if (requestCode == REQUEST_PICK_AVATAR) {
+                                sCustomAvatar = b;
+                            } else if (requestCode == REQUEST_PICK_BG) {
+                                sCustomBg = b;
+                                sIsCustomBg = true;
+                            }
+                            updateSettingsUI();
+                            updatePreview();
+                        }
+                    }
+                } catch (Throwable t) {
+                    FileLog.e(t);
                 }
             }
         }
@@ -11564,7 +10501,6 @@ public static StatsStore getInstance(long accountKey) {
             }
         }
     }
-
 
     // =========================================================================
     // Format Duration Equivalence (e.g. "2 мес. 14 дн. 8 ч.")
@@ -11644,73 +10580,6 @@ public static StatsStore getInstance(long accountKey) {
         }
     }
 
-    public static class ConfettiView extends View {
-        private static class Particle {
-            float x, y;
-            float vx, vy;
-            float size;
-            float rotation, vRot;
-            int color;
-        }
-
-        private final List<Particle> particles = new ArrayList<Particle>();
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean started = false;
-        private long startTime;
-
-        public ConfettiView(Context context) {
-            super(context);
-        }
-
-        private void initParticles() {
-            int w = getWidth() > 0 ? getWidth() : AndroidUtilities.displaySize.x;
-            int[] palette = new int[]{0xFFFFD700, 0xFFEF4444, 0xFF10B981, 0xFF8B5CF6, 0xFF06B6D4, 0xFFF59E0B, 0xFFEC4899};
-            java.util.Random rnd = new java.util.Random();
-            for (int i = 0; i < 75; i++) {
-                Particle p = new Particle();
-                p.x = rnd.nextFloat() * w;
-                p.y = -rnd.nextFloat() * 200f;
-                p.vx = (rnd.nextFloat() - 0.5f) * 6f;
-                p.vy = 4f + rnd.nextFloat() * 10f;
-                p.size = 12f + rnd.nextFloat() * 16f;
-                p.rotation = rnd.nextFloat() * 360f;
-                p.vRot = (rnd.nextFloat() - 0.5f) * 12f;
-                p.color = palette[rnd.nextInt(palette.length)];
-                particles.add(p);
-            }
-            startTime = SystemClock.elapsedRealtime();
-            started = true;
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!started) {
-                initParticles();
-            }
-            long elapsed = SystemClock.elapsedRealtime() - startTime;
-            if (elapsed > 3500L) return;
-
-            float alpha = elapsed > 2500L ? (1f - (elapsed - 2500L) / 1000f) : 1f;
-
-            for (Particle p : particles) {
-                p.x += p.vx;
-                p.y += p.vy;
-                p.rotation += p.vRot;
-                p.vy += 0.15f;
-
-                canvas.save();
-                canvas.translate(p.x, p.y);
-                canvas.rotate(p.rotation);
-                paint.setColor(p.color);
-                paint.setAlpha((int) (alpha * 255));
-                canvas.drawRect(-p.size / 2f, -p.size / 4f, p.size / 2f, p.size / 4f, paint);
-                canvas.restore();
-            }
-            invalidate();
-        }
-    }
-
     public static class StreakNotificationDialog {
         public static void show(final int streak) {
             try {
@@ -11727,197 +10596,18 @@ public static StatsStore getInstance(long accountKey) {
                 }
                 if (context == null) return;
 
-                final Dialog dialog = new Dialog(context, android.R.style.Theme_Translucent_NoTitleBar);
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0x00000000));
-                    dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                }
-
-                final FrameLayout root = new FrameLayout(context);
-                root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                root.setBackgroundColor(0x99000000);
-                root.setAlpha(0f);
-
-                ConfettiView confetti = new ConfettiView(context);
-                root.addView(confetti, LayoutHelper.createFrame(-1, -1));
-
-                final LinearLayout card = new LinearLayout(context);
-                card.setOrientation(LinearLayout.VERTICAL);
-                card.setGravity(Gravity.CENTER_HORIZONTAL);
-                int bgCol = Theme.getColor(Theme.key_windowBackgroundWhite);
-                card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(24), bgCol));
-                card.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(24), AndroidUtilities.dp(24), AndroidUtilities.dp(20));
-
-                TextView flameTv = new TextView(context);
-                flameTv.setText("\ud83d\udd25");
-                flameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 54);
-                flameTv.setGravity(Gravity.CENTER);
-                card.addView(flameTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 8));
-
                 boolean isRu = isRussian();
-
-                TextView titleTv = new TextView(context);
-                titleTv.setText(isRu ? "\u0423\u0434\u0430\u0440\u043d\u044b\u0439 \u0440\u0435\u0436\u0438\u043c!" : "Streak Active!");
-                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-                titleTv.setTextColor(0xFFF59E0B);
-                titleTv.setGravity(Gravity.CENTER);
-                card.addView(titleTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 4));
-
-                TextView streakTv = new TextView(context);
-                streakTv.setText(String.format(isRu ? "\u0421\u0435\u0440\u0438\u044f: %d %s" : "Streak: %d %s", streak, CardDrawer.formatStreakSuffix(streak, isRu)));
-                streakTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-                streakTv.setTypeface(Typeface.DEFAULT_BOLD);
-                streakTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-                streakTv.setGravity(Gravity.CENTER);
-                card.addView(streakTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 6));
-
-                TextView subTv = new TextView(context);
-                subTv.setText(isRu ? "\u041c\u0443\u0437\u044b\u043a\u0430 \u043a\u0430\u0436\u0434\u044b\u0439 \u0434\u0435\u043d\u044c \u0431\u0435\u0437 \u043f\u0435\u0440\u0435\u0440\u044b\u0432\u043e\u0432! \u0421\u0435\u0440\u0438\u044f \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0435\u0442\u0441\u044f." : "Music every day without breaks! Your streak goes on.");
-                subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                subTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-                subTv.setGravity(Gravity.CENTER);
-                card.addView(subTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 16));
-
-                LinearLayout weekRow = new LinearLayout(context);
-                weekRow.setOrientation(LinearLayout.HORIZONTAL);
-                weekRow.setGravity(Gravity.CENTER);
-
-                Calendar cal = Calendar.getInstance();
-                int curDayOfWeek = cal.get(Calendar.DAY_OF_WEEK);
-                int monShift = (curDayOfWeek == Calendar.SUNDAY) ? 6 : (curDayOfWeek - Calendar.MONDAY);
-                Calendar mondayCal = (Calendar) cal.clone();
-                mondayCal.add(Calendar.DAY_OF_YEAR, -monShift);
-
-                SimpleDateFormat daySdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-                String todayStr = getTodayDateStr();
-                String[] dayLabelsRu = new String[]{"\u041f\u041d", "\u0412\u0422", "\u0421\u0420", "\u0427\u0422", "\u041f\u0422", "\u0421\u0411", "\u0412\u0421"};
-                String[] dayLabelsEn = new String[]{"MO", "TU", "WE", "TH", "FR", "SA", "SU"};
-
-                for (int i = 0; i < 7; i++) {
-                    Calendar dCal = (Calendar) mondayCal.clone();
-                    dCal.add(Calendar.DAY_OF_YEAR, i);
-                    String dStr = daySdf.format(dCal.getTime());
-                    DayData d = StatsStore.getInstance().getDayData(dStr);
-                    boolean listened = (d != null && (d.seconds >= 15 || d.tracks > 0));
-                    boolean isToday = dStr.equals(todayStr);
-
-                    LinearLayout dayCol = new LinearLayout(context);
-                    dayCol.setOrientation(LinearLayout.VERTICAL);
-                    dayCol.setGravity(Gravity.CENTER);
-
-                    TextView dayLbl = new TextView(context);
-                    dayLbl.setText(isRu ? dayLabelsRu[i] : dayLabelsEn[i]);
-                    dayLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-                    dayLbl.setTypeface(Typeface.DEFAULT_BOLD);
-                    dayLbl.setTextColor(isToday ? 0xFFF59E0B : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-                    dayLbl.setGravity(Gravity.CENTER);
-                    dayCol.addView(dayLbl);
-
-                    TextView iconTv = new TextView(context);
-                    iconTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                    iconTv.setGravity(Gravity.CENTER);
-                    int circleCol = (listened || isToday) ? 0x2EF59E0B : Theme.getColor(Theme.key_windowBackgroundGray);
-                    iconTv.setBackground(createPillDrawable(circleCol, AndroidUtilities.dp(16)));
-                    if (listened || isToday) {
-                        iconTv.setText("\ud83d\udd25");
-                    } else if (dStr.compareTo(todayStr) < 0) {
-                        iconTv.setText("\u2715");
-                        iconTv.setTextColor(0x80EF4444);
-                    } else {
-                        iconTv.setText("\u25cb");
-                        iconTv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-                    }
-                    dayCol.addView(iconTv, LayoutHelper.createLinear(32, 32, 0, 4, 0, 0));
-
-                    weekRow.addView(dayCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-                }
-                card.addView(weekRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 20));
-
-                final boolean[] isClosing = new boolean[]{false};
-                final Runnable smoothDismiss = new Runnable() {
+                AlertDialog.Builder builder = new AlertDialog.Builder(context);
+                builder.setTitle("\ud83d\udd25 " + (isRu ? "Ударный режим!" : "Streak Active!"));
+                builder.setMessage(String.format(isRu ? "Серия: %d %s\n\nМузыка каждый день без перерывов! Серия продолжается." : "Streak: %d %s\n\nMusic every day without breaks! Your streak goes on.", streak, CardDrawer.formatStreakSuffix(streak, isRu).toLowerCase(isRu ? Locale.forLanguageTag("ru") : Locale.US)));
+                builder.setPositiveButton(isRu ? "Отлично!" : "Awesome!", null);
+                builder.setNeutralButton(isRu ? "Поделиться" : "Share", new AlertDialog.OnButtonClickListener() {
                     @Override
-                    public void run() {
-                        if (isClosing[0]) return;
-                        isClosing[0] = true;
-                        card.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).translationY(AndroidUtilities.dp(20)).setDuration(220).setInterpolator(new android.view.animation.AccelerateInterpolator(1.5f)).start();
-                        root.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() {
-                            @Override
-                            public void run() {
-                                try {
-                                    dialog.dismiss();
-                                } catch (Throwable ignored) {}
-                            }
-                        }).start();
-                    }
-                };
-
-                TextView btnShareStreak = new TextView(context);
-                btnShareStreak.setText(isRu ? "Поделиться результатом" : "Share result");
-                btnShareStreak.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                btnShareStreak.setTypeface(Typeface.DEFAULT_BOLD);
-                btnShareStreak.setTextColor(Color.WHITE);
-                btnShareStreak.setGravity(Gravity.CENTER);
-                btnShareStreak.setBackground(createPillDrawable(0xFFF97316, AndroidUtilities.dp(14)));
-                btnShareStreak.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
-                btnShareStreak.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        smoothDismiss.run();
+                    public void onClick(AlertDialog dialog, int which) {
                         shareStreakToChat();
                     }
                 });
-                card.addView(btnShareStreak, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
-
-                TextView btn = new TextView(context);
-                btn.setText(isRu ? "\u041e\u0442\u043b\u0438\u0447\u043d\u043e!" : "Awesome!");
-                btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                btn.setTypeface(Typeface.DEFAULT_BOLD);
-                btn.setTextColor(Color.WHITE);
-                btn.setGravity(Gravity.CENTER);
-                btn.setBackground(createPillDrawable(MusicStatsActivity.getAccentColor(), AndroidUtilities.dp(14)));
-                btn.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
-                btn.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        smoothDismiss.run();
-                    }
-                });
-                card.addView(btn, LayoutHelper.createLinear(-1, -2));
-
-                card.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                    }
-                });
-
-                FrameLayout.LayoutParams lpCard = new FrameLayout.LayoutParams(AndroidUtilities.dp(330), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-                root.addView(card, lpCard);
-
-                card.setAlpha(0f);
-                card.setScaleX(0.82f);
-                card.setScaleY(0.82f);
-                card.setTranslationY(AndroidUtilities.dp(25));
-
-                root.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        smoothDismiss.run();
-                    }
-                });
-
-                dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    @Override
-                    public void onCancel(DialogInterface d) {
-                        smoothDismiss.run();
-                    }
-                });
-
-                dialog.setContentView(root);
-                dialog.show();
-
-                root.animate().alpha(1f).setDuration(300).start();
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(380).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
+                builder.show();
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -11976,42 +10666,13 @@ public static StatsStore getInstance(long accountKey) {
                     } catch (Exception ignored) {}
                 }
 
-                final Dialog dialog = new Dialog(fContext, android.R.style.Theme_Translucent_NoTitleBar);
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0x99000000));
-                }
-
-                final FrameLayout root = new FrameLayout(fContext);
-                root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                final AlertDialog.Builder builder = new AlertDialog.Builder(fContext);
+                builder.setTitle(isRu ? "Календарь ударного режима" : "Streak Calendar");
 
                 final LinearLayout card = new LinearLayout(fContext);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getCardBgColor()));
-                card.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(18), AndroidUtilities.dp(18), AndroidUtilities.dp(14));
+                card.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(4), AndroidUtilities.dp(21), 0);
 
-                root.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        dialog.dismiss();
-                    }
-                });
-                card.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {}
-                });
-
-                int cardWidth = Math.min(AndroidUtilities.dp(340), AndroidUtilities.displaySize.x - AndroidUtilities.dp(32));
-                FrameLayout.LayoutParams lpCard = new FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-                root.addView(card, lpCard);
-
-                // Dialog Title
-                final TextView calTitleTv = new TextView(fContext);
-                calTitleTv.setText(isRu ? "Календарь ударного режима" : "Streak Calendar");
-                calTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-                calTitleTv.setTypeface(AndroidUtilities.bold());
-                calTitleTv.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-                calTitleTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
-                card.addView(calTitleTv, LayoutHelper.createLinear(MP, WC));
 
                 // 1. Navigation row: [‹]  [Октябрь 2026]  [›]
                 final String[] monthsRu = new String[]{
@@ -12032,15 +10693,15 @@ public static StatsStore getInstance(long accountKey) {
                 btnPrev.setText("‹");
                 btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
                 btnPrev.setTypeface(Typeface.DEFAULT_BOLD);
-                btnPrev.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+                btnPrev.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                 btnPrev.setGravity(Gravity.CENTER);
-                btnPrev.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+                btnPrev.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
                 navRow.addView(btnPrev, LayoutHelper.createLinear(32, 32));
 
                 final TextView monthYearTv = new TextView(fContext);
                 monthYearTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 monthYearTv.setTypeface(AndroidUtilities.bold());
-                monthYearTv.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+                monthYearTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                 monthYearTv.setGravity(Gravity.CENTER);
                 navRow.addView(monthYearTv, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
@@ -12048,9 +10709,9 @@ public static StatsStore getInstance(long accountKey) {
                 btnNext.setText("›");
                 btnNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
                 btnNext.setTypeface(Typeface.DEFAULT_BOLD);
-                btnNext.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+                btnNext.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                 btnNext.setGravity(Gravity.CENTER);
-                btnNext.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+                btnNext.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
                 navRow.addView(btnNext, LayoutHelper.createLinear(32, 32));
                 card.addView(navRow);
 
@@ -12065,7 +10726,7 @@ public static StatsStore getInstance(long accountKey) {
                     tv.setText(isRu ? dowLabelsRu[i] : dowLabelsEn[i]);
                     tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                     tv.setTypeface(Typeface.DEFAULT_BOLD);
-                    tv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                    tv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
                     tv.setGravity(Gravity.CENTER);
                     dowRow.addView(tv, new LinearLayout.LayoutParams(0, -2, 1.0f));
                 }
@@ -12079,18 +10740,18 @@ public static StatsStore getInstance(long accountKey) {
                 // 4. Selected Day Detail card
                 final LinearLayout detailCard = new LinearLayout(fContext);
                 detailCard.setOrientation(LinearLayout.VERTICAL);
-                detailCard.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getTileBgColor()));
+                detailCard.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
                 detailCard.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
 
                 final TextView detailDateTv = new TextView(fContext);
                 detailDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                 detailDateTv.setTypeface(AndroidUtilities.bold());
-                detailDateTv.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+                detailDateTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                 detailCard.addView(detailDateTv);
 
                 final TextView detailStatsTv = new TextView(fContext);
                 detailStatsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                detailStatsTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                detailStatsTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
                 detailStatsTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
                 detailCard.addView(detailStatsTv);
 
@@ -12100,72 +10761,9 @@ public static StatsStore getInstance(long accountKey) {
                 final TextView monthSummaryTv = new TextView(fContext);
                 monthSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                 monthSummaryTv.setGravity(Gravity.CENTER);
-                monthSummaryTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
+                monthSummaryTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
                 card.addView(monthSummaryTv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 10));
 
-                // 6. Action buttons
-                if (onDateSelected != null) {
-                    LinearLayout actRow = new LinearLayout(fContext);
-                    actRow.setOrientation(LinearLayout.HORIZONTAL);
-
-                    TextView btnCancel = new TextView(fContext);
-                    btnCancel.setText(isRu ? "Отмена" : "Cancel");
-                    btnCancel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                    btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
-                    btnCancel.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                    btnCancel.setGravity(Gravity.CENTER);
-                    btnCancel.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                    btnCancel.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
-                    btnCancel.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            dialog.dismiss();
-                        }
-                    });
-                    actRow.addView(btnCancel, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                    View space = new View(fContext);
-                    actRow.addView(space, LayoutHelper.createLinear(8, MP));
-
-                    TextView btnSelect = new TextView(fContext);
-                    btnSelect.setText(isRu ? "Выбрать" : "Select");
-                    btnSelect.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                    btnSelect.setTypeface(Typeface.DEFAULT_BOLD);
-                    btnSelect.setTextColor(Color.WHITE);
-                    btnSelect.setGravity(Gravity.CENTER);
-                    btnSelect.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getAccentColor(), Theme.getColor(Theme.key_listSelector)));
-                    btnSelect.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
-                    btnSelect.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            try {
-                                onDateSelected.onDateSelected(selectedDateHolder[0]);
-                            } catch (Throwable t) {
-                                FileLog.e(t);
-                            }
-                            dialog.dismiss();
-                        }
-                    });
-                    actRow.addView(btnSelect, new LinearLayout.LayoutParams(0, WC, 1.0f));
-
-                    card.addView(actRow, LayoutHelper.createLinear(-1, -2));
-                } else {
-                    TextView btnClose = new TextView(fContext);
-                    btnClose.setText(isRu ? "Закрыть" : "Close");
-                    btnClose.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-                    btnClose.setTypeface(AndroidUtilities.bold());
-                    btnClose.setTextColor(MusicStatsActivity.getAccentColor());
-                    btnClose.setGravity(Gravity.CENTER);
-                    btnClose.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-                    btnClose.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(10));
-                    btnClose.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            dialog.dismiss();
-                        }
-                    });
-                    card.addView(btnClose, LayoutHelper.createLinear(-1, -2));
-                }
 
                 final Runnable[] renderHolder = new Runnable[1];
                 renderHolder[0] = new Runnable() {
@@ -12225,7 +10823,7 @@ public static StatsStore getInstance(long accountKey) {
                                     int cellBg = Color.TRANSPARENT;
                                     int strokeCol = 0;
                                     float strokeW = 0f;
-                                    int txtCol = MusicStatsActivity.getTextPrimaryColor();
+                                    int txtCol = Theme.getColor(Theme.key_dialogTextBlack);
 
                                     if (isSelected) {
                                         cellBg = MusicStatsActivity.getAccentColor();
@@ -12233,21 +10831,21 @@ public static StatsStore getInstance(long accountKey) {
                                         strokeCol = 0;
                                         strokeW = 0f;
                                     } else if (listened) {
-                                        cellBg = 0x2CF97316;
-                                        strokeCol = 0xFFF97316;
+                                        cellBg = (Theme.getColor(Theme.key_windowBackgroundWhiteGreenText) & 0x00FFFFFF) | 0x2C000000;
+                                        strokeCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
                                         strokeW = 1.2f;
-                                        txtCol = 0xFFF97316;
+                                        txtCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
                                     } else if (isToday) {
-                                        cellBg = 0x1A38BDF8;
-                                        strokeCol = 0xFF38BDF8;
+                                        cellBg = (MusicStatsActivity.getAccentColor() & 0x00FFFFFF) | 0x1A000000;
+                                        strokeCol = MusicStatsActivity.getAccentColor();
                                         strokeW = 1.2f;
-                                        txtCol = 0xFF38BDF8;
+                                        txtCol = MusicStatsActivity.getAccentColor();
                                     } else if (isPast) {
-                                        txtCol = MusicStatsActivity.getTextSecondaryColor();
-                                        strokeCol = MusicStatsActivity.isTabThemeDark() ? 0x22FFFFFF : 0x1A000000;
+                                        txtCol = Theme.getColor(Theme.key_dialogTextGray);
+                                        strokeCol = Theme.isCurrentThemeDark() ? 0x22FFFFFF : 0x1A000000;
                                         strokeW = 0.8f;
                                     } else {
-                                        txtCol = MusicStatsActivity.isTabThemeDark() ? 0x33FFFFFF : 0x33000000;
+                                        txtCol = Theme.isCurrentThemeDark() ? 0x33FFFFFF : 0x33000000;
                                     }
 
                                     dayTv.setBackground(MusicStatsActivity.createSquircleDrawable(cellBg, strokeCol, strokeW, 9));
@@ -12366,13 +10964,23 @@ public static StatsStore getInstance(long accountKey) {
 
                 renderHolder[0].run();
 
-                card.setAlpha(0f);
-                card.setScaleX(0.85f);
-                card.setScaleY(0.85f);
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(250).setInterpolator(new android.view.animation.OvershootInterpolator(1.05f)).start();
-
-                dialog.setContentView(root);
-                dialog.show();
+                builder.setView(card);
+                if (onDateSelected != null) {
+                    builder.setPositiveButton(isRu ? "Выбрать" : "Select", new AlertDialog.OnButtonClickListener() {
+                        @Override
+                        public void onClick(AlertDialog d, int which) {
+                            try {
+                                onDateSelected.onDateSelected(selectedDateHolder[0]);
+                            } catch (Throwable t) {
+                                FileLog.e(t);
+                            }
+                        }
+                    });
+                    builder.setNegativeButton(isRu ? "Отмена" : "Cancel", null);
+                } else {
+                    builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
+                }
+                builder.show();
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -12435,110 +11043,23 @@ public static StatsStore getInstance(long accountKey) {
                 }
                 if (context == null) return;
 
-                final Dialog dialog = new Dialog(context, android.R.style.Theme_Translucent_NoTitleBar);
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0x99000000));
-                }
-
-                final FrameLayout root = new FrameLayout(context);
-                root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-                final LinearLayout card = new LinearLayout(context);
-                card.setOrientation(LinearLayout.VERTICAL);
-                card.setGravity(Gravity.CENTER_HORIZONTAL);
-
-                GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF2E1065, 0xFF1E1B4B, 0xFF0F172A});
-                gd.setCornerRadius(AndroidUtilities.dp(24));
-                card.setBackground(gd);
-                card.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(28), AndroidUtilities.dp(24), AndroidUtilities.dp(24));
-
-                TextView iconTv = new TextView(context);
-                iconTv.setText("\ud83c\udf1f"); // 🌟
-                iconTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 50);
-                iconTv.setGravity(Gravity.CENTER);
-                card.addView(iconTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 8));
-
                 boolean isRu = isRussian();
-
-                TextView titleTv = new TextView(context);
-                titleTv.setText(String.format(isRu ? "\u0418\u0442\u043e\u0433\u0438 \u0433\u043e\u0434\u0430 %d" : "Year in Music %d", reviewYear));
-                titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-                titleTv.setTypeface(Typeface.DEFAULT_BOLD);
-                titleTv.setTextColor(0xFFFBBF24);
-                titleTv.setGravity(Gravity.CENTER);
-                card.addView(titleTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 6));
-
-                TextView subTv = new TextView(context);
-                subTv.setText(isRu ? "\u0423\u0436\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0434\u043b\u044f \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0430!" : "Now ready to explore!");
-                subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                subTv.setTypeface(Typeface.DEFAULT_BOLD);
-                subTv.setTextColor(Color.WHITE);
-                subTv.setGravity(Gravity.CENTER);
-                card.addView(subTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 8));
-
-                TextView descTv = new TextView(context);
-                descTv.setText(isRu ? "\u041f\u043e\u0441\u0435\u0442\u0438\u0442\u0435 \u0432\u043a\u043b\u0430\u0434\u043a\u0443 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0438 \u0438\u043b\u0438 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0438\u0442\u0435 \u043f\u0440\u044f\u043c\u043e \u0441\u0435\u0439\u0447\u0430\u0441, \u0447\u0442\u043e\u0431\u044b \u0443\u0437\u043d\u0430\u0442\u044c, \u043a\u0430\u043a \u0437\u0432\u0443\u0447\u0430\u043b \u0432\u0430\u0448 \u0433\u043e\u0434." : "Visit Max Music Stats or view right now to discover your top tracks, artists, and records.");
-                descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                descTv.setTextColor(0xCCFFFFFF);
-                descTv.setGravity(Gravity.CENTER);
-                card.addView(descTv, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 20));
-
-                LinearLayout btnsRow = new LinearLayout(context);
-                btnsRow.setOrientation(LinearLayout.VERTICAL);
-
-                TextView btnWatch = new TextView(context);
-                btnWatch.setText(isRu ? "\u0421\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0438\u0442\u043e\u0433\u0438 \u2192" : "Explore Year Review \u2192");
-                btnWatch.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                btnWatch.setTypeface(Typeface.DEFAULT_BOLD);
-                btnWatch.setTextColor(Color.WHITE);
-                btnWatch.setGravity(Gravity.CENTER);
-                btnWatch.setBackground(createPillDrawable(0xFF8B5CF6, AndroidUtilities.dp(14)));
-                btnWatch.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(12), AndroidUtilities.dp(20), AndroidUtilities.dp(12));
-                btnWatch.setOnClickListener(new View.OnClickListener() {
+                AlertDialog.Builder builder = new AlertDialog.Builder(context);
+                builder.setTitle(String.format(isRu ? "\ud83c\udf1f Итоги года %d" : "\ud83c\udf1f Year in Music %d", reviewYear));
+                builder.setMessage(isRu
+                    ? "Уже доступны для просмотра!\n\nПосетите вкладку статистики или посмотрите прямо сейчас, чтобы узнать, как звучал ваш год."
+                    : "Now ready to explore!\n\nVisit Max Music Stats or view right now to discover your top tracks, artists, and records.");
+                builder.setPositiveButton(isRu ? "Смотреть итоги" : "Explore Year Review", new AlertDialog.OnButtonClickListener() {
                     @Override
-                    public void onClick(View v) {
-                        dialog.dismiss();
-                        BaseFragment lastFrag = LaunchActivity.getLastFragment();
-                        if (lastFrag != null) {
-                            lastFrag.presentFragment(new YearReviewActivity(reviewYear));
+                    public void onClick(AlertDialog dialog, int which) {
+                        BaseFragment frag = LaunchActivity.getLastFragment();
+                        if (frag != null) {
+                            frag.presentFragment(new YearReviewActivity(reviewYear));
                         }
                     }
                 });
-                btnsRow.addView(btnWatch, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
-
-                TextView btnLater = new TextView(context);
-                btnLater.setText(isRu ? "\u041f\u043e\u0437\u0436\u0435" : "Later");
-                btnLater.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                btnLater.setTextColor(0x99FFFFFF);
-                btnLater.setGravity(Gravity.CENTER);
-                btnLater.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
-                btnLater.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        dialog.dismiss();
-                    }
-                });
-                btnsRow.addView(btnLater, LayoutHelper.createLinear(-1, -2));
-
-                card.addView(btnsRow, LayoutHelper.createLinear(-1, -2));
-
-                FrameLayout.LayoutParams lpCard = new FrameLayout.LayoutParams(AndroidUtilities.dp(330), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-                root.addView(card, lpCard);
-
-                card.setAlpha(0f);
-                card.setScaleX(0.85f);
-                card.setScaleY(0.85f);
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(350).setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
-
-                root.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        dialog.dismiss();
-                    }
-                });
-
-                dialog.setContentView(root);
-                dialog.show();
+                builder.setNegativeButton(isRu ? "Позже" : "Later", null);
+                builder.show();
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -12602,6 +11123,10 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(String.format(isRussian() ? "\u0418\u0442\u043e\u0433\u0438 \u0433\u043e\u0434\u0430 %d" : "Year in Music %d", reviewYear));
+            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
+            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
+            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
+            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -13252,12 +11777,12 @@ public static StatsStore getInstance(long accountKey) {
         private android.widget.ImageView previewImageView;
         private Bitmap currentCollageBmp;
 
-        private TextView chipTime;
-        private TextView chipTracks;
-        private TextView chipSongs;
-        private TextView chipArtists;
-        private TextView chipRecord;
-        private TextView chipStreak;
+        private TextCheckCell chipTime;
+        private TextCheckCell chipTracks;
+        private TextCheckCell chipSongs;
+        private TextCheckCell chipArtists;
+        private TextCheckCell chipRecord;
+        private TextCheckCell chipStreak;
 
         public YearReviewShareActivity(int reviewYear, StatsStore.YearReviewData data) {
             this.reviewYear = reviewYear;
@@ -13266,8 +11791,15 @@ public static StatsStore getInstance(long accountKey) {
 
         @Override
         public View createView(final Context context) {
+            if (actionBar == null) {
+                actionBar = createActionBar(context);
+            }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(isRussian() ? "Поделиться итогами" : "Share Year Review");
+            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
+            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
+            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
+            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -13277,119 +11809,34 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
+            final boolean isRu = isRussian();
             ScrollView sv = new ScrollView(context);
+            sv.setFillViewport(true);
             sv.setBackgroundColor(MusicStatsActivity.getTabBgColor());
 
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(24));
+            sv.addView(root, LayoutHelper.createFrame(MP, WC));
 
-            // 1. Live Preview of the Collage
+            // 1. Live Preview + Action Buttons
+            LinearLayout previewSection = MusicStatsActivity.createSectionContainer(context);
+            previewSection.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
             previewImageView = new android.widget.ImageView(context);
             previewImageView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             previewImageView.setAdjustViewBounds(true);
-            previewImageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), 0xFF1E1B4B));
-            root.addView(previewImageView, LayoutHelper.createLinear(-1, AndroidUtilities.dp(360), 0, 0, 0, 16));
+            previewSection.addView(previewImageView, LayoutHelper.createLinear(MP, AndroidUtilities.dp(360), 0, 0, 0, 14));
 
-            // 2. Section Header: Selection
-            TextView secTitle = new TextView(context);
-            secTitle.setText(isRussian() ? "Данные для коллажа" : "Content for collage");
-            secTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            secTitle.setTypeface(Typeface.DEFAULT_BOLD);
-            secTitle.setTextColor(MusicStatsActivity.getTextPrimaryColor());
-            root.addView(secTitle, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
-
-            TextView secSub = new TextView(context);
-            secSub.setText(isRussian() ? "Нажимайте на карточки, чтобы включить или скрыть их из итоговой картинки" : "Tap chips to toggle items in the collage");
-            secSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            secSub.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-            root.addView(secSub, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
-
-            // Chips Row 1: Time, Tracks
-            LinearLayout row1 = new LinearLayout(context);
-            row1.setOrientation(LinearLayout.HORIZONTAL);
-            chipTime = MusicStatsActivity.createFilterPill(context, isRussian() ? "Время музыки" : "Listening Time");
-            chipTracks = MusicStatsActivity.createFilterPill(context, isRussian() ? "Песен сыграно" : "Tracks Played");
-            row1.addView(chipTime, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            row1.addView(new View(context), LayoutHelper.createLinear(8, -1));
-            row1.addView(chipTracks, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            root.addView(row1, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-
-            // Chips Row 2: Top Songs, Top Artists
-            LinearLayout row2 = new LinearLayout(context);
-            row2.setOrientation(LinearLayout.HORIZONTAL);
-            chipSongs = MusicStatsActivity.createFilterPill(context, isRussian() ? "Топ-3 песни" : "Top 3 Songs");
-            chipArtists = MusicStatsActivity.createFilterPill(context, isRussian() ? "Топ-3 исполнителя" : "Top 3 Artists");
-            row2.addView(chipSongs, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            row2.addView(new View(context), LayoutHelper.createLinear(8, -1));
-            row2.addView(chipArtists, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            root.addView(row2, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-
-            // Chips Row 3: Record Day, Streak
-            LinearLayout row3 = new LinearLayout(context);
-            row3.setOrientation(LinearLayout.HORIZONTAL);
-            chipRecord = MusicStatsActivity.createFilterPill(context, isRussian() ? "Рекордный день" : "Record Day");
-            chipStreak = MusicStatsActivity.createFilterPill(context, isRussian() ? "Ударный режим" : "Streak");
-            row3.addView(chipRecord, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            row3.addView(new View(context), LayoutHelper.createLinear(8, -1));
-            row3.addView(chipStreak, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(34), 1.0f));
-            root.addView(row3, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
-
-            chipTime.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showTotalTime = !showTotalTime;
-                    updateChipsAndPreview();
-                }
-            });
-            chipTracks.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showTotalTracks = !showTotalTracks;
-                    updateChipsAndPreview();
-                }
-            });
-            chipSongs.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showTopSongs = !showTopSongs;
-                    updateChipsAndPreview();
-                }
-            });
-            chipArtists.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showTopArtists = !showTopArtists;
-                    updateChipsAndPreview();
-                }
-            });
-            chipRecord.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showRecordDay = !showRecordDay;
-                    updateChipsAndPreview();
-                }
-            });
-            chipStreak.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showStreak = !showStreak;
-                    updateChipsAndPreview();
-                }
-            });
-
-            // 3. Action Buttons
             LinearLayout actionsRow = new LinearLayout(context);
             actionsRow.setOrientation(LinearLayout.HORIZONTAL);
 
             TextView btnSave = new TextView(context);
-            btnSave.setText(isRussian() ? "В галерею" : "To Gallery");
+            btnSave.setText(isRu ? "В галерею" : "To Gallery");
             btnSave.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            btnSave.setTypeface(Typeface.DEFAULT_BOLD);
+            btnSave.setTypeface(AndroidUtilities.bold());
             btnSave.setGravity(Gravity.CENTER);
-            btnSave.setTextColor(Color.WHITE);
-            btnSave.setBackground(createPillDrawable(0xFF475569, AndroidUtilities.dp(12)));
-            btnSave.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
+            btnSave.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            btnSave.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            btnSave.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnSave.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -13398,13 +11845,13 @@ public static StatsStore getInstance(long accountKey) {
             });
 
             TextView btnShare = new TextView(context);
-            btnShare.setText(isRussian() ? "Поделиться" : "Share");
+            btnShare.setText(isRu ? "Поделиться" : "Share");
             btnShare.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            btnShare.setTypeface(Typeface.DEFAULT_BOLD);
+            btnShare.setTypeface(AndroidUtilities.bold());
             btnShare.setGravity(Gravity.CENTER);
             btnShare.setTextColor(Color.WHITE);
-            btnShare.setBackground(createPillDrawable(0xFF8B5CF6, AndroidUtilities.dp(12)));
-            btnShare.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
+            btnShare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getAccentColor(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+            btnShare.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnShare.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -13412,23 +11859,116 @@ public static StatsStore getInstance(long accountKey) {
                 }
             });
 
-            actionsRow.addView(btnSave, new LinearLayout.LayoutParams(0, -2, 1.0f));
-            actionsRow.addView(new View(context), LayoutHelper.createLinear(10, -1));
-            actionsRow.addView(btnShare, new LinearLayout.LayoutParams(0, -2, 1.0f));
-            root.addView(actionsRow, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
+            actionsRow.addView(btnSave, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            actionsRow.addView(new View(context), LayoutHelper.createLinear(10, MP));
+            actionsRow.addView(btnShare, new LinearLayout.LayoutParams(0, WC, 1.0f));
+            previewSection.addView(actionsRow, LayoutHelper.createLinear(MP, WC));
+            MusicStatsActivity.addSection(context, root, previewSection);
 
-            sv.addView(root);
+            // 2. Collage Content Toggles with Colorful Icons
+            LinearLayout togglesSection = MusicStatsActivity.createSectionContainer(context);
+            togglesSection.addView(MusicStatsActivity.createHeaderCell(context, isRu ? "Данные для коллажа" : "Content for collage"), LayoutHelper.createLinear(MP, WC));
+
+            chipTime = new TextCheckCell(context);
+            chipTime.setBackground(Theme.getSelectorDrawable(false));
+            int cIcon = getResDrawable("menu_premium_clock", "msg_stories_timer");
+            if (cIcon != 0) chipTime.setColorfullIcon(0xFFF59E0B, cIcon);
+            chipTime.setTextAndCheck(isRu ? "Время музыки" : "Listening Time", showTotalTime, true);
+            chipTime.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showTotalTime = !showTotalTime;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipTime, LayoutHelper.createLinear(MP, WC));
+
+            chipTracks = new TextCheckCell(context);
+            chipTracks.setBackground(Theme.getSelectorDrawable(false));
+            int mIcon = getResDrawable("msg_filled_data_music", "filled_widget_music");
+            if (mIcon != 0) chipTracks.setColorfullIcon(0xFF3B82F6, mIcon);
+            chipTracks.setTextAndCheck(isRu ? "Песен сыграно" : "Tracks Played", showTotalTracks, true);
+            chipTracks.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showTotalTracks = !showTotalTracks;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipTracks, LayoutHelper.createLinear(MP, WC));
+
+            chipSongs = new TextCheckCell(context);
+            chipSongs.setBackground(Theme.getSelectorDrawable(false));
+            int sIcon = getResDrawable("ic_rating_star_filled", "filled_star_plus");
+            if (sIcon != 0) chipSongs.setColorfullIcon(0xFF8B5CF6, sIcon);
+            chipSongs.setTextAndCheck(isRu ? "Топ-3 песни" : "Top 3 Songs", showTopSongs, true);
+            chipSongs.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showTopSongs = !showTopSongs;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipSongs, LayoutHelper.createLinear(MP, WC));
+
+            chipArtists = new TextCheckCell(context);
+            chipArtists.setBackground(Theme.getSelectorDrawable(false));
+            int aIcon = getResDrawable("msg_premium_avatar", "filled_username");
+            if (aIcon != 0) chipArtists.setColorfullIcon(0xFFEC4899, aIcon);
+            chipArtists.setTextAndCheck(isRu ? "Топ-3 исполнителя" : "Top 3 Artists", showTopArtists, true);
+            chipArtists.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showTopArtists = !showTopArtists;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipArtists, LayoutHelper.createLinear(MP, WC));
+
+            chipRecord = new TextCheckCell(context);
+            chipRecord.setBackground(Theme.getSelectorDrawable(false));
+            int rIcon = getResDrawable("msg_calendar2", "msg_calendar");
+            if (rIcon != 0) chipRecord.setColorfullIcon(0xFF10B981, rIcon);
+            chipRecord.setTextAndCheck(isRu ? "Рекордный день" : "Record Day", showRecordDay, true);
+            chipRecord.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showRecordDay = !showRecordDay;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipRecord, LayoutHelper.createLinear(MP, WC));
+
+            chipStreak = new TextCheckCell(context);
+            chipStreak.setBackground(Theme.getSelectorDrawable(false));
+            int fIcon = getResDrawable("filled_fire", "msg_mini_fireon");
+            if (fIcon != 0) chipStreak.setColorfullIcon(0xFFF97316, fIcon);
+            chipStreak.setTextAndCheck(isRu ? "Ударный режим" : "Streak", showStreak, false);
+            chipStreak.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showStreak = !showStreak;
+                    updateChipsAndPreview();
+                }
+            });
+            togglesSection.addView(chipStreak, LayoutHelper.createLinear(MP, WC));
+
+            root.addView(togglesSection, LayoutHelper.createLinear(MP, WC));
+            root.addView(MusicStatsActivity.createFooterCell(context, isRu
+                ? "Включайте или скрывайте блоки итоговой картинки"
+                : "Toggle items to include in the collage"), LayoutHelper.createLinear(MP, WC));
+
             updateChipsAndPreview();
             return sv;
         }
 
         private void updateChipsAndPreview() {
-            MusicStatsActivity.applyPillStyle(chipTime, showTotalTime);
-            MusicStatsActivity.applyPillStyle(chipTracks, showTotalTracks);
-            MusicStatsActivity.applyPillStyle(chipSongs, showTopSongs);
-            MusicStatsActivity.applyPillStyle(chipArtists, showTopArtists);
-            MusicStatsActivity.applyPillStyle(chipRecord, showRecordDay);
-            MusicStatsActivity.applyPillStyle(chipStreak, showStreak);
+            if (chipTime != null) chipTime.setChecked(showTotalTime);
+            if (chipTracks != null) chipTracks.setChecked(showTotalTracks);
+            if (chipSongs != null) chipSongs.setChecked(showTopSongs);
+            if (chipArtists != null) chipArtists.setChecked(showTopArtists);
+            if (chipRecord != null) chipRecord.setChecked(showRecordDay);
+            if (chipStreak != null) chipStreak.setChecked(showStreak);
 
             currentCollageBmp = renderCollage();
             if (previewImageView != null) {
