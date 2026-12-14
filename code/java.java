@@ -161,8 +161,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.29";
-    public static final int VERSION_CODE = 55;
+    public static final String VERSION = "1.3.30";
+    public static final int VERSION_CODE = 56;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -176,7 +176,16 @@ public class Main {
         try {
             Context ctx = ApplicationLoader.applicationContext;
             if (ctx != null) {
-                StatsStore.getInstance().init(ctx);
+                SharedPreferences prefs = ctx.getSharedPreferences("music_stats_prefs", 0);
+                if (prefs.contains("ignore_accounts")) {
+                    ignoreAccounts = prefs.getBoolean("ignore_accounts", true);
+                } else if (prefs.contains("separate_accounts")) {
+                    ignoreAccounts = !prefs.getBoolean("separate_accounts", false);
+                } else {
+                    ignoreAccounts = true;
+                }
+                separateAccounts = !ignoreAccounts;
+                StatsStore.getInstance();
             }
             setupHooks();
             Log.d(TAG, "MusicStats DEX loaded successfully");
@@ -190,6 +199,10 @@ public class Main {
         loaded = false;
         try {
             StatsTracker.getInstance().stopCurrentSession();
+            StatsStore.flushAllDirtySync();
+            CollectionPlayer.unregisterObserver();
+            sSyncAllServicesCallback = null;
+            sOpenExternalPlatformsCallback = null;
             for (XC_MethodHook.Unhook h : hooks) {
                 try {
                     h.unhook();
@@ -1031,6 +1044,12 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
                                 }
                                 return true;
                             }
+                            Class<?> ret = method.getReturnType();
+                            if (ret == boolean.class) return Boolean.FALSE;
+                            if (ret == int.class) return 0;
+                            if (ret == long.class) return 0L;
+                            if (ret == float.class) return 0f;
+                            if (ret == double.class) return 0d;
                             return null;
                         }
                     });
@@ -1316,9 +1335,34 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
     // =========================================================================
     public static class StatsStore {
         private static final Map<Long, StatsStore> STORES = new HashMap<Long, StatsStore>();
+        private static final java.util.concurrent.ExecutorService SAVE_EXECUTOR =
+                java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                    @Override
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "MusicStats-Save");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                });
         private static final String PREFS_NAME = "music_stats_prefs";
         private static final String KEY_ENABLED = "tracking_enabled";
         private static final String KEY_SHOW_IN_SETTINGS = "show_in_settings";
+
+        public static void flushAllDirtySync() {
+            List<StatsStore> snapshot;
+            synchronized (STORES) {
+                snapshot = new ArrayList<StatsStore>(STORES.values());
+            }
+            for (StatsStore s : snapshot) {
+                try {
+                    if (s != null) {
+                        s.saveToFileSync();
+                    }
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+            }
+        }
 
         public static StatsStore getInstance() {
             return getInstance(getCurrentAccountKey());
@@ -1702,7 +1746,14 @@ public static StatsStore getInstance(long accountKey) {
         private final Map<String, DayData> daysMap = new HashMap<String, DayData>();
         private final Set<String> syncedPlayIds = new HashSet<String>();
         private final Object lock = new Object();
+        private final Object writeLock = new Object();
         private boolean isDirty = false;
+
+        public boolean isDirty() {
+            synchronized (lock) {
+                return isDirty;
+            }
+        }
 
 
 
@@ -1726,7 +1777,7 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public boolean isEnabled() {
-            return true;
+            return this.enabled;
         }
 
         public void setEnabled(boolean enabled) {
@@ -2911,35 +2962,67 @@ public static StatsStore getInstance(long accountKey) {
 
         public void saveToFileAsync() {
             if (context == null) return;
-            new Thread(new Runnable() { // from class: com.exteraplugins.music_stats.Main.StatsStore.1
-                @Override
-                public void run() {
-                    saveToFileSync();
-                }
-            }).start();
-        }
-
-        public void saveToFileSync() {
-            if (context == null) return;
-            String json;
-            synchronized (lock) {
-                if (!isDirty) return;
-                json = toJson();
-                isDirty = false;
-            }
             try {
-                File file = new File(context.getFilesDir(), fileName);
-                FileOutputStream fos = new FileOutputStream(file);
-                fos.write(json.getBytes(StandardCharsets.UTF_8));
-                fos.flush();
-                fos.close();
+                SAVE_EXECUTOR.execute(new Runnable() { // from class: com.exteraplugins.music_stats.Main.StatsStore.1
+                    @Override
+                    public void run() {
+                        saveToFileSync();
+                    }
+                });
             } catch (Throwable t) {
                 FileLog.e(t);
             }
         }
 
+        public void saveToFileSync() {
+            if (context == null) return;
+            synchronized (writeLock) {
+                String json;
+                synchronized (lock) {
+                    if (!isDirty) return;
+                    json = toJson();
+                    isDirty = false;
+                }
+                File file = new File(context.getFilesDir(), fileName);
+                File tmp = new File(context.getFilesDir(), fileName + ".tmp");
+                FileOutputStream fos = null;
+                try {
+                    fos = new FileOutputStream(tmp);
+                    fos.write(json.getBytes(StandardCharsets.UTF_8));
+                    fos.flush();
+                    try { fos.getFD().sync(); } catch (Throwable ignored) {}
+                    fos.close();
+                    fos = null;
+                    if (!tmp.renameTo(file)) {
+                        if (file.exists()) {
+                            file.delete();
+                        }
+                        if (!tmp.renameTo(file)) {
+                            fos = new FileOutputStream(file);
+                            fos.write(json.getBytes(StandardCharsets.UTF_8));
+                            fos.flush();
+                            fos.close();
+                            fos = null;
+                            tmp.delete();
+                        }
+                    }
+                } catch (Throwable t) {
+                    synchronized (lock) {
+                        isDirty = true;
+                    }
+                    try { if (tmp.exists()) tmp.delete(); } catch (Throwable ignored) {}
+                    FileLog.e(t);
+                } finally {
+                    if (fos != null) {
+                        try { fos.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }
+
         private void loadFromFile() {
             if (context == null) return;
+            FileInputStream fis = null;
             try {
                 File file = new File(context.getFilesDir(), fileName);
                 if (!file.exists()) {
@@ -2954,11 +3037,16 @@ public static StatsStore getInstance(long accountKey) {
                         return;
                     }
                 }
-                FileInputStream fis = new FileInputStream(file);
-                byte[] data = new byte[(int) file.length()];
-                fis.read(data);
+                fis = new FileInputStream(file);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream((int) Math.max(256L, file.length()));
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = fis.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
                 fis.close();
-                String json = new String(data, StandardCharsets.UTF_8);
+                fis = null;
+                String json = new String(baos.toByteArray(), StandardCharsets.UTF_8);
                 JSONObject root = new JSONObject(json);
 
                 synchronized (lock) {
@@ -3016,6 +3104,10 @@ public static StatsStore getInstance(long accountKey) {
                 }
             } catch (Throwable t) {
                 FileLog.e(t);
+            } finally {
+                if (fis != null) {
+                    try { fis.close(); } catch (Throwable ignored) {}
+                }
             }
         }
     }
@@ -3259,6 +3351,12 @@ public static StatsStore getInstance(long accountKey) {
             accumulatedListeningMs = 0;
             isPlaying = false;
             handler.removeCallbacks(tickRunnable);
+            try {
+                StatsStore store = StatsStore.getInstance(currentAccountKey);
+                if (store.isDirty()) {
+                    store.saveToFileAsync();
+                }
+            } catch (Throwable ignored) {}
             checkStreakMilestoneNotification();
         }
 
@@ -3273,6 +3371,12 @@ public static StatsStore getInstance(long accountKey) {
                 accumulatedListeningMs = 0;
                 isPlaying = false;
             }
+            try {
+                StatsStore store = StatsStore.getInstance(currentAccountKey);
+                if (store.isDirty()) {
+                    store.saveToFileAsync();
+                }
+            } catch (Throwable ignored) {}
             handler.removeCallbacks(tickRunnable);
             currentKey = "";
             currentTitle = "";
@@ -5712,6 +5816,20 @@ public static StatsStore getInstance(long accountKey) {
                 nc.addObserver(ncDelegate, NotificationCenter.messagePlayingDidReset);
                 nc.addObserver(ncDelegate, NotificationCenter.messagePlayingPlayStateChanged);
             } catch (Throwable ignored) {}
+        }
+
+        public static void unregisterObserver() {
+            if (observedAccount >= 0) {
+                try {
+                    NotificationCenter prev = NotificationCenter.getInstance(observedAccount);
+                    prev.removeObserver(ncDelegate, NotificationCenter.didReceiveNewMessages);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messageReceivedByServer);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingProgressDidChanged);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingDidReset);
+                    prev.removeObserver(ncDelegate, NotificationCenter.messagePlayingPlayStateChanged);
+                } catch (Throwable ignored) {}
+                observedAccount = -1;
+            }
         }
 
         private static void deleteSavedMessageById(int account, long dialogId, int msgId) {
