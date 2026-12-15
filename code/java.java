@@ -10,6 +10,9 @@ import android.view.MenuItem;
 
 import android.app.Dialog;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.HapticFeedbackConstants;
 
 import android.app.Activity;
 import android.content.Context;
@@ -1095,13 +1098,13 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
 
     public static class YmSyncProgressDialog {
         private static volatile YmSyncProgressDialog current;
-        private AlertDialog dialog;
+        private Dialog dialog;
         private TextView titleTv;
         private ProgressBar progressBar;
         private TextView percentTv;
         private TextView statusTv;
         private TextView detailsTv;
-        private View positiveBtn;
+        private TextView positiveBtn;
 
         public static void show(final String periodStr) {
             AndroidUtilities.runOnUIThread(new Runnable() {
@@ -1123,70 +1126,101 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
                         if (context == null) return;
 
                         boolean isRu = isRussian();
-                        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+                        M3Palette pal = M3Palette.resolve(context);
+
+                        final Dialog d = new Dialog(context);
+                        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+                        FrameLayout outer = new FrameLayout(context);
+                        outer.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(20));
 
                         LinearLayout layout = new LinearLayout(context);
                         layout.setOrientation(LinearLayout.VERTICAL);
-                        layout.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(20), AndroidUtilities.dp(24), AndroidUtilities.dp(16));
+                        layout.setBackground(createM3Shape(pal.surfaceContainerHigh, 28, 28, 0));
+                        layout.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(22), AndroidUtilities.dp(24), AndroidUtilities.dp(20));
 
                         TextView title = new TextView(context);
                         title.setText(isRu ? "Синхронизация Яндекс Музыки" : "Yandex Music Sync");
                         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-                        title.setTypeface(Typeface.DEFAULT_BOLD);
-                        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                        title.setTypeface(AndroidUtilities.bold());
+                        title.setTextColor(pal.onSurface);
                         layout.addView(title);
 
                         if (!TextUtils.isEmpty(periodStr)) {
                             TextView period = new TextView(context);
                             period.setText((isRu ? "Период: " : "Period: ") + periodStr);
                             period.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                            period.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
-                            period.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(12));
+                            period.setTextColor(pal.onSurfaceVariant);
+                            period.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(10));
                             layout.addView(period);
                         }
 
                         LinearLayout pbRow = new LinearLayout(context);
                         pbRow.setOrientation(LinearLayout.HORIZONTAL);
                         pbRow.setGravity(Gravity.CENTER_VERTICAL);
-                        pbRow.setPadding(0, AndroidUtilities.dp(8), 0, 0);
+                        pbRow.setPadding(0, AndroidUtilities.dp(10), 0, 0);
 
                         ProgressBar pb = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
                         pb.setMax(100);
                         pb.setProgress(0);
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            int acc = Theme.getColor(Theme.key_featuredStickers_addButton);
-                            if (acc == 0) acc = 0xFF38BDF8;
-                            pb.setProgressTintList(ColorStateList.valueOf(acc));
+                            pb.setProgressTintList(ColorStateList.valueOf(pal.primary));
+                            pb.setProgressBackgroundTintList(ColorStateList.valueOf(pal.surfaceContainerHighest));
                         }
                         pbRow.addView(pb, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(8), 1.0f));
 
                         TextView pct = new TextView(context);
                         pct.setText("0%");
-                        pct.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                        pct.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                         pct.setTypeface(AndroidUtilities.bold());
-                        pct.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                        pct.setPadding(AndroidUtilities.dp(10), 0, 0, 0);
-                        pbRow.addView(pct);
+                        pct.setTextColor(pal.onPrimaryContainer);
+                        pct.setBackground(createM3Shape(pal.primaryContainer, 999, 999, 0));
+                        pct.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(3), AndroidUtilities.dp(10), AndroidUtilities.dp(3));
+                        pbRow.addView(pct, LayoutHelper.createLinear(WC, WC, 10, 0, 0, 0));
 
                         layout.addView(pbRow);
 
                         TextView status = new TextView(context);
                         status.setText(isRu ? "Подготовка..." : "Preparing...");
                         status.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                        status.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                        status.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(4));
+                        status.setTextColor(pal.onSurface);
+                        status.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
                         layout.addView(status);
 
                         TextView details = new TextView(context);
                         details.setText(isRu ? "Добавлено: 0 • Пропущено: 0" : "Added: 0 • Skipped: 0");
                         details.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                        details.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
+                        details.setTextColor(pal.onSurfaceVariant);
                         layout.addView(details);
 
-                        builder.setView(layout);
-                        builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
+                        TextView doneBtn = new TextView(context);
+                        doneBtn.setText(isRu ? "Готово" : "Done");
+                        doneBtn.setAllCaps(false);
+                        doneBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                        doneBtn.setTypeface(AndroidUtilities.bold());
+                        doneBtn.setGravity(Gravity.CENTER);
+                        doneBtn.setTextColor(pal.onPrimary);
+                        int btnRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+                        doneBtn.setBackground(createM3Ripple(pal.primary, btnRipple, 999, 999, 0));
+                        doneBtn.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(11), AndroidUtilities.dp(20), AndroidUtilities.dp(11));
+                        doneBtn.setVisibility(View.GONE);
+                        doneBtn.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                try {
+                                    d.dismiss();
+                                } catch (Throwable ignored) {}
+                            }
+                        });
+                        layout.addView(doneBtn, LayoutHelper.createLinear(MP, WC, 0, 18, 0, 0));
 
-                        AlertDialog d = builder.create();
+                        outer.addView(layout, LayoutHelper.createFrame(MP, WC));
+                        d.setContentView(outer);
+                        if (d.getWindow() != null) {
+                            d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                            d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        }
                         d.setCanceledOnTouchOutside(false);
                         d.setCancelable(false);
                         d.show();
@@ -1198,10 +1232,7 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
                         inst.percentTv = pct;
                         inst.statusTv = status;
                         inst.detailsTv = details;
-                        inst.positiveBtn = d.getButton(DialogInterface.BUTTON_POSITIVE);
-                        if (inst.positiveBtn != null) {
-                            inst.positiveBtn.setVisibility(View.GONE);
-                        }
+                        inst.positiveBtn = doneBtn;
                         current = inst;
                     } catch (Throwable t) {
                         FileLog.e(t);
@@ -3618,6 +3649,182 @@ public static StatsStore getInstance(long accountKey) {
 
     // UI: MusicStatsActivity (BaseFragment)
     // =========================================================================
+    // Material Design 3 (M3 / Material You) Semantic Color Tokens & Helpers
+    // Supports Android 12+ Dynamic Color with tonal M3 fallback
+    // =========================================================================
+    public static class M3Palette {
+        public final boolean dark;
+        public final int surface;
+        public final int surfaceContainerLow;
+        public final int surfaceContainer;
+        public final int surfaceContainerHigh;
+        public final int surfaceContainerHighest;
+
+        public final int primary;
+        public final int onPrimary;
+        public final int primaryContainer;
+        public final int onPrimaryContainer;
+
+        public final int secondaryContainer;
+        public final int onSecondaryContainer;
+
+        public final int onSurface;
+        public final int onSurfaceVariant;
+        public final int outline;
+        public final int outlineVariant;
+
+        // Harmonized semantic accents for music stats
+        public final int streakFg;
+        public final int streakBg;
+        public final int playingFg;
+        public final int playingBg;
+
+        private static int getSysColor(Context ctx, String name, int fallback) {
+            if (ctx != null && Build.VERSION.SDK_INT >= 31) {
+                try {
+                    int id = ctx.getResources().getIdentifier(name, "color", "android");
+                    if (id != 0) {
+                        return ctx.getColor(id);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            return fallback;
+        }
+
+        private static int blend(int color1, int color2, float ratio) {
+            float inv = 1.0f - ratio;
+            int r = (int) (Color.red(color1) * inv + Color.red(color2) * ratio);
+            int g = (int) (Color.green(color1) * inv + Color.green(color2) * ratio);
+            int b = (int) (Color.blue(color1) * inv + Color.blue(color2) * ratio);
+            return Color.rgb(Math.min(255, Math.max(0, r)), Math.min(255, Math.max(0, g)), Math.min(255, Math.max(0, b)));
+        }
+
+        public static M3Palette resolve(Context ctx) {
+            Context c = ctx != null ? ctx : ApplicationLoader.applicationContext;
+            boolean isDark = Theme.isCurrentThemeDark();
+            return new M3Palette(c, isDark);
+        }
+
+        private M3Palette(Context ctx, boolean isDark) {
+            this.dark = isDark;
+            if (isDark) {
+                int n900 = getSysColor(ctx, "system_neutral1_900", 0xFF191C20);
+                int n800 = getSysColor(ctx, "system_neutral1_800", 0xFF2E3135);
+                int n1000 = getSysColor(ctx, "system_neutral1_1000", 0xFF0C0E12);
+                int n100 = getSysColor(ctx, "system_neutral1_100", 0xFFE2E2E9);
+                int nv200 = getSysColor(ctx, "system_neutral2_200", 0xFFC4C6D0);
+                int nv400 = getSysColor(ctx, "system_neutral2_400", 0xFF8E9099);
+                int nv700 = getSysColor(ctx, "system_neutral2_700", 0xFF44474F);
+
+                this.surface = blend(n900, n1000, 0.55f);
+                this.surfaceContainerLow = blend(n900, n1000, 0.25f);
+                this.surfaceContainer = n900;
+                this.surfaceContainerHigh = blend(n900, n800, 0.45f);
+                this.surfaceContainerHighest = blend(n900, n800, 0.85f);
+
+                this.primary = getSysColor(ctx, "system_accent1_200", 0xFFB0C6FF);
+                this.onPrimary = getSysColor(ctx, "system_accent1_800", 0xFF002D6E);
+                this.primaryContainer = getSysColor(ctx, "system_accent1_700", 0xFF28437F);
+                this.onPrimaryContainer = getSysColor(ctx, "system_accent1_100", 0xFFD9E2FF);
+
+                this.secondaryContainer = getSysColor(ctx, "system_accent2_700", 0xFF3E4759);
+                this.onSecondaryContainer = getSysColor(ctx, "system_accent2_100", 0xFFDAE2F9);
+
+                this.onSurface = n100;
+                this.onSurfaceVariant = nv200;
+                this.outline = nv400;
+                this.outlineVariant = nv700;
+
+                this.streakFg = 0xFFFFB25E;
+                this.streakBg = 0x2EFF9500;
+                this.playingFg = 0xFF5EE0A0;
+                this.playingBg = 0x2834D399;
+            } else {
+                int n10 = getSysColor(ctx, "system_neutral1_10", 0xFFFBFBFF);
+                int n50 = getSysColor(ctx, "system_neutral1_50", 0xFFF0F1F8);
+                int n100 = getSysColor(ctx, "system_neutral1_100", 0xFFE3E5EE);
+                int n900 = getSysColor(ctx, "system_neutral1_900", 0xFF1A1B20);
+                int nv700 = getSysColor(ctx, "system_neutral2_700", 0xFF45464F);
+                int nv500 = getSysColor(ctx, "system_neutral2_500", 0xFF757780);
+                int nv200 = getSysColor(ctx, "system_neutral2_200", 0xFFC5C6D0);
+
+                this.surface = blend(n10, n50, 0.25f);
+                this.surfaceContainerLow = blend(n10, n50, 0.55f);
+                this.surfaceContainer = n50;
+                this.surfaceContainerHigh = blend(n50, n100, 0.50f);
+                this.surfaceContainerHighest = n100;
+
+                this.primary = getSysColor(ctx, "system_accent1_600", 0xFF3E5AA9);
+                this.onPrimary = 0xFFFFFFFF;
+                this.primaryContainer = getSysColor(ctx, "system_accent1_100", 0xFFD9E2FF);
+                this.onPrimaryContainer = getSysColor(ctx, "system_accent1_900", 0xFF001945);
+
+                this.secondaryContainer = getSysColor(ctx, "system_accent2_100", 0xFFDAE2F9);
+                this.onSecondaryContainer = getSysColor(ctx, "system_accent2_900", 0xFF131C2B);
+
+                this.onSurface = n900;
+                this.onSurfaceVariant = nv700;
+                this.outline = nv500;
+                this.outlineVariant = nv200;
+
+                this.streakFg = 0xFFC25E00;
+                this.streakBg = 0x1FED6C02;
+                this.playingFg = 0xFF147A4B;
+                this.playingBg = 0x1E10B981;
+            }
+        }
+    }
+
+    public static Drawable createM3Ripple(int bgColor, int rippleColor, float topRadiusDp, float bottomRadiusDp, int strokeColor) {
+        float tR = AndroidUtilities.dp(topRadiusDp);
+        float bR = AndroidUtilities.dp(bottomRadiusDp);
+        float[] radii = new float[] { tR, tR, tR, tR, bR, bR, bR, bR };
+
+        GradientDrawable content = new GradientDrawable();
+        content.setColor(bgColor);
+        content.setCornerRadii(radii);
+        if (strokeColor != 0) {
+            content.setStroke(AndroidUtilities.dp(1), strokeColor);
+        }
+
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadii(radii);
+
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
+    }
+
+    public static GradientDrawable createM3Shape(int bgColor, float topRadiusDp, float bottomRadiusDp, int strokeColor) {
+        float tR = AndroidUtilities.dp(topRadiusDp);
+        float bR = AndroidUtilities.dp(bottomRadiusDp);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(bgColor);
+        gd.setCornerRadii(new float[] { tR, tR, tR, tR, bR, bR, bR, bR });
+        if (strokeColor != 0) {
+            gd.setStroke(AndroidUtilities.dp(1), strokeColor);
+        }
+        return gd;
+    }
+
+    public static void styleActionBarM3(ActionBar ab, Context ctx) {
+        if (ab == null) return;
+        M3Palette pal = M3Palette.resolve(ctx);
+        ab.setBackgroundColor(pal.surface);
+        ab.setTitleColor(pal.onSurface);
+        ab.setItemsColor(pal.onSurface, false);
+        ab.setItemsBackgroundColor(pal.surfaceContainerHigh, false);
+        ab.setCastShadows(false);
+    }
+
+    public static int getBottomNavInset() {
+        try {
+            return AndroidUtilities.navigationBarHeight;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    // =========================================================================
     public static class MusicStatsActivity extends BaseFragment {
         public static WeakReference<MusicStatsActivity> currentActivityRef = null;
 
@@ -3637,10 +3844,16 @@ public static StatsStore getInstance(long accountKey) {
             return Theme.isCurrentThemeDark();
         }
 
+        public static M3Palette getM3Palette(Context ctx) {
+            return M3Palette.resolve(ctx);
+        }
+
+        public static M3Palette getM3Palette() {
+            return M3Palette.resolve(ApplicationLoader.applicationContext);
+        }
+
         public static int getAccentColor() {
-            int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
-            if (color != 0) return color;
-            return Theme.getColor(Theme.key_featuredStickers_addButton);
+            return getM3Palette().primary;
         }
 
         private static int blendColors(int base, int overlay, float ratio) {
@@ -3652,31 +3865,39 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public static int getTabBgColor() {
-            return Theme.getColor(Theme.key_windowBackgroundGray);
+            return getM3Palette().surface;
         }
 
         public static int getCardBgColor() {
-            return Theme.getColor(Theme.key_windowBackgroundWhite);
+            return getM3Palette().surfaceContainer;
         }
 
         public static int getCardBorderColor() {
-            return Theme.getColor(Theme.key_divider);
+            return 0;
         }
 
         public static int getTileBgColor() {
-            return Theme.getColor(Theme.key_windowBackgroundGray);
+            return getM3Palette().surfaceContainerHigh;
         }
 
         public static int getTextPrimaryColor() {
-            return Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            return getM3Palette().onSurface;
         }
 
         public static int getTextSecondaryColor() {
-            return Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+            return getM3Palette().onSurfaceVariant;
         }
 
         public static int getDividerColor() {
-            return Theme.getColor(Theme.key_divider);
+            return getM3Palette().outlineVariant;
+        }
+
+        public static GradientDrawable createCardDrawable(int radiusDp) {
+            return createM3Shape(getCardBgColor(), radiusDp, radiusDp, getCardBorderColor());
+        }
+
+        public static GradientDrawable createCardDrawable() {
+            return createCardDrawable(22);
         }
 
         public static boolean isModernStyle() {
@@ -3832,10 +4053,7 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(isRussian() ? "Статистика музыки" : "Max Music Stats");
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            styleActionBarM3(actionBar, context);
 
             ActionBarMenu menu = actionBar.createMenu();
             int shareIconRes = getResDrawable("msg_share", "ic_ab_share", "share_round", "msg_share_filled", "share_outline");
@@ -3862,12 +4080,20 @@ public static StatsStore getInstance(long accountKey) {
 
             scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
+            scrollView.setClipToPadding(false);
+            scrollView.setVerticalScrollBarEnabled(false);
             scrollView.setBackgroundColor(getTabBgColor());
             fragmentView = scrollView;
 
             content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(0, 0, 0, 0);
+            content.setClipToPadding(false);
+            content.setPadding(
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(12),
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
             rebuildAllCards(context);
@@ -3902,9 +4128,7 @@ public static StatsStore getInstance(long accountKey) {
                 fragmentView.setBackgroundColor(getTabBgColor());
             }
             if (actionBar != null) {
-                actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-                actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-                actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
+                styleActionBarM3(actionBar, context);
             }
 
             // Year Review Banner at the very top (Appears on January 1st and remains through January)
@@ -3947,50 +4171,70 @@ public static StatsStore getInstance(long accountKey) {
             refreshAllUI();
         }
 
-        // ---- Нативные компоненты хоста + визуальные элементы статистики ----
+        // ---- Material Design 3 (M3 / Material You) Cards, Pills & Helpers ----
 
         public static LinearLayout createSectionContainer(Context context) {
+            M3Palette pal = getM3Palette(context);
             LinearLayout container = new LinearLayout(context);
             container.setOrientation(LinearLayout.VERTICAL);
-            container.setBackgroundColor(getCardBgColor());
+            container.setBackground(createM3Shape(pal.surfaceContainer, 22, 22, 0));
+            if (Build.VERSION.SDK_INT >= 21) {
+                container.setElevation(0f);
+                container.setClipToOutline(true);
+            }
             return container;
         }
 
         public static TextCell createCell(Context context) {
+            M3Palette pal = getM3Palette(context);
             TextCell cell = new TextCell(context);
-            cell.setBackground(Theme.getSelectorDrawable(false));
+            int ripple = (pal.onSurface & 0x00FFFFFF) | 0x18000000;
+            cell.setBackground(createM3Ripple(Color.TRANSPARENT, ripple, 0, 0, 0));
             return cell;
         }
 
-        public static TextCell createActionCell(Context context, CharSequence text, View.OnClickListener onClick) {
+        public static TextCell createActionCell(Context context, CharSequence text, final View.OnClickListener onClick) {
             TextCell cell = createCell(context);
             cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
             cell.setText(text, false);
-            cell.setOnClickListener(onClick);
+            cell.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (onClick != null) onClick.onClick(v);
+                }
+            });
             return cell;
         }
 
         public static HeaderCell createHeaderCell(Context context, CharSequence title) {
+            M3Palette pal = getM3Palette(context);
             HeaderCell header = new HeaderCell(context);
+            header.setBackgroundColor(Color.TRANSPARENT);
             header.setText(title);
+            try {
+                if (header.getTextView() != null) {
+                    header.getTextView().setTextColor(pal.primary);
+                }
+            } catch (Throwable ignored) {}
             return header;
         }
 
         public static TextView createHeaderChip(Context context, CharSequence text) {
+            M3Palette pal = getM3Palette(context);
             TextView chip = new TextView(context);
             chip.setText(text);
+            chip.setAllCaps(false);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
             chip.setTypeface(AndroidUtilities.bold());
-            int acc = getAccentColor();
-            chip.setTextColor(acc);
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
-                AndroidUtilities.dp(14),
-                (acc & 0x00FFFFFF) | 0x1A000000,
-                Theme.getColor(Theme.key_listSelector)
-            ));
-            chip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+            chip.setTextColor(pal.onPrimaryContainer);
+            int ripple = (pal.onPrimaryContainer & 0x00FFFFFF) | 0x22000000;
+            chip.setBackground(createM3Ripple(pal.primaryContainer, ripple, 999, 999, 0));
+            chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
+            chip.setClickable(true);
+            chip.setFocusable(true);
             return chip;
         }
 
@@ -4004,7 +4248,7 @@ public static StatsStore getInstance(long accountKey) {
                 LinearLayout chipsBox = new LinearLayout(context);
                 chipsBox.setOrientation(LinearLayout.HORIZONTAL);
                 chipsBox.setGravity(Gravity.CENTER_VERTICAL);
-                chipsBox.setPadding(0, AndroidUtilities.dp(6), AndroidUtilities.dp(18), 0);
+                chipsBox.setPadding(0, AndroidUtilities.dp(6), AndroidUtilities.dp(16), 0);
                 for (int i = 0; i < chips.length; i++) {
                     if (chips[i] == null) continue;
                     chipsBox.addView(chips[i], LayoutHelper.createLinear(WC, WC, i > 0 ? 6 : 0, 0, 0, 0));
@@ -4015,18 +4259,20 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         public static TextInfoPrivacyCell createFooterCell(Context context, CharSequence text) {
+            M3Palette pal = getM3Palette(context);
             TextInfoPrivacyCell cell = new TextInfoPrivacyCell(context);
-            int res = getResDrawable("greydivider");
-            if (res != 0) {
-                cell.setBackground(Theme.getThemedDrawableByKey(context, res, Theme.key_windowBackgroundGrayShadow));
-            }
+            cell.setBackgroundColor(Color.TRANSPARENT);
             cell.setText(text);
+            try {
+                if (cell.getTextView() != null) {
+                    cell.getTextView().setTextColor(pal.onSurfaceVariant);
+                }
+            } catch (Throwable ignored) {}
             return cell;
         }
 
         public static void addSection(Context context, LinearLayout parent, View section) {
-            parent.addView(section, LayoutHelper.createLinear(MP, WC));
-            parent.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
+            parent.addView(section, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
         }
 
         public static void setRowSubtitle(TextCell cell, CharSequence subtitle) {
@@ -4036,74 +4282,77 @@ public static StatsStore getInstance(long accountKey) {
 
         public static void applySegmentedTabStyle(TextView tv, boolean selected) {
             if (tv == null) return;
-            int acc = getAccentColor();
+            M3Palette pal = getM3Palette(tv.getContext());
+            tv.setAllCaps(false);
             if (selected) {
-                tv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), acc));
-                tv.setTextColor(Color.WHITE);
+                int ripple = (pal.onPrimary & 0x00FFFFFF) | 0x22000000;
+                tv.setBackground(createM3Ripple(pal.primary, ripple, 999, 999, 0));
+                tv.setTextColor(pal.onPrimary);
                 tv.setTypeface(AndroidUtilities.bold());
             } else {
-                tv.setBackground(null);
-                tv.setTextColor(getTextSecondaryColor());
+                int ripple = (pal.onSurface & 0x00FFFFFF) | 0x18000000;
+                tv.setBackground(createM3Ripple(Color.TRANSPARENT, ripple, 999, 999, 0));
+                tv.setTextColor(pal.onSurfaceVariant);
                 tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             }
         }
 
         public static LinearLayout createSegmentedTrack(Context context) {
+            M3Palette pal = getM3Palette(context);
             LinearLayout track = new LinearLayout(context);
             track.setOrientation(LinearLayout.HORIZONTAL);
-            track.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), getTileBgColor()));
-            track.setPadding(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(3));
+            track.setBackground(createM3Shape(pal.surfaceContainerHigh, 999, 999, 0));
+            track.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4));
             return track;
         }
 
         private void buildYearReviewBanner(final Context context, LinearLayout parent, final int reviewYear) {
             if (context == null || parent == null) return;
             boolean isRu = isRussian();
-            LinearLayout wrap = new LinearLayout(context);
-            wrap.setOrientation(LinearLayout.VERTICAL);
-            wrap.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(4));
+            M3Palette pal = getM3Palette(context);
 
             LinearLayout banner = new LinearLayout(context);
             banner.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable gradient = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF7C3AED, 0xFFC026D3, 0xFFF43F5E}
-            );
-            gradient.setCornerRadius(AndroidUtilities.dp(16));
-            banner.setBackground(gradient);
-            banner.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+            int rippleColor = (pal.onPrimaryContainer & 0x00FFFFFF) | 0x1F000000;
+            banner.setBackground(createM3Ripple(pal.primaryContainer, rippleColor, 28, 28, 0));
+            banner.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(18), AndroidUtilities.dp(20), AndroidUtilities.dp(18));
+            banner.setClickable(true);
+            banner.setFocusable(true);
 
             LinearLayout topRow = new LinearLayout(context);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView titleTv = new TextView(context);
-            titleTv.setText((isRu ? "🎉 Итоги года " : "🎉 Year in Review ") + reviewYear);
+            titleTv.setText((isRu ? "Итоги года " : "Year in Review ") + reviewYear);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
             titleTv.setTypeface(AndroidUtilities.bold());
-            titleTv.setTextColor(Color.WHITE);
+            titleTv.setTextColor(pal.onPrimaryContainer);
             topRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
 
             TextView btnView = new TextView(context);
             btnView.setText(isRu ? "Смотреть →" : "Explore →");
+            btnView.setAllCaps(false);
             btnView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             btnView.setTypeface(AndroidUtilities.bold());
-            btnView.setTextColor(0xFF831843);
-            btnView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), Color.WHITE, 0x22000000));
-            btnView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(7), AndroidUtilities.dp(14), AndroidUtilities.dp(7));
+            btnView.setTextColor(pal.onPrimary);
+            int btnRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+            btnView.setBackground(createM3Ripple(pal.primary, btnRipple, 999, 999, 0));
+            btnView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
             topRow.addView(btnView, LayoutHelper.createLinear(WC, WC));
             banner.addView(topRow);
 
             TextView subTv = new TextView(context);
             subTv.setText(isRu ? "Ваша персональная музыкальная история и рекорды уже готовы!" : "Your personal music story and records are ready to explore!");
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            subTv.setTextColor(0xF0FFFFFF);
-            subTv.setPadding(0, AndroidUtilities.dp(6), 0, 0);
+            subTv.setTextColor((pal.onPrimaryContainer & 0x00FFFFFF) | 0xCC000000);
+            subTv.setPadding(0, AndroidUtilities.dp(8), 0, 0);
             banner.addView(subTv);
 
             View.OnClickListener clickListener = new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     try {
                         BaseFragment lastFrag = LaunchActivity.getLastFragment();
                         if (lastFrag != null) {
@@ -4116,8 +4365,7 @@ public static StatsStore getInstance(long accountKey) {
             };
             banner.setOnClickListener(clickListener);
             btnView.setOnClickListener(clickListener);
-            wrap.addView(banner, LayoutHelper.createLinear(MP, WC));
-            parent.addView(wrap, LayoutHelper.createLinear(MP, WC));
+            parent.addView(banner, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
         }
 
         private void buildStreakCard(final Context context, LinearLayout parent) {
@@ -4163,23 +4411,21 @@ public static StatsStore getInstance(long accountKey) {
             LinearLayout container = createSectionContainer(context);
             container.addView(createHeaderCell(context, isRu ? "Сегодня" : "Today"), LayoutHelper.createLinear(MP, WC));
 
-            // Live Now Playing Banner (Official TG green tint)
-            int greenCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
-            if (greenCol == 0) greenCol = 0xFF26D07C;
+            // Live Now Playing Banner (M3 tonal playing pill)
+            M3Palette pal = getM3Palette(context);
+            int greenCol = pal.playingFg;
             nowPlayingBox = new LinearLayout(context);
             nowPlayingBox.setOrientation(LinearLayout.HORIZONTAL);
             nowPlayingBox.setGravity(Gravity.CENTER_VERTICAL);
-            nowPlayingBox.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
-                AndroidUtilities.dp(10),
-                (greenCol & 0x00FFFFFF) | 0x1A000000,
-                (greenCol & 0x00FFFFFF) | 0x33000000
-            ));
+            int playingRipple = (greenCol & 0x00FFFFFF) | 0x26000000;
+            nowPlayingBox.setBackground(createM3Ripple(pal.playingBg, playingRipple, 999, 999, 0));
             nowPlayingBox.setClickable(true);
             nowPlayingBox.setFocusable(true);
-            nowPlayingBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+            nowPlayingBox.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
             nowPlayingBox.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     pyOpenAudioPlayer(v.getContext());
                 }
             });
@@ -4216,7 +4462,7 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            timeTile.setBackground(createM3Shape(getTileBgColor(), 18, 18, 0));
             timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             todayTimeTv = new TextView(context);
@@ -4226,8 +4472,9 @@ public static StatsStore getInstance(long accountKey) {
             timeTile.addView(todayTimeTv);
 
             TextView timeLabel = new TextView(context);
-            timeLabel.setText(isRu ? "МИНУТ С МУЗЫКОЙ" : "MINUTES WITH MUSIC");
-            timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            timeLabel.setText(isRu ? "Минут с музыкой" : "Minutes with music");
+            timeLabel.setAllCaps(false);
+            timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             timeLabel.setTypeface(AndroidUtilities.bold());
             timeLabel.setTextColor(getTextSecondaryColor());
             timeLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
@@ -4240,11 +4487,13 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.setOrientation(LinearLayout.VERTICAL);
             tracksTile.setClickable(true);
             tracksTile.setFocusable(true);
-            tracksTile.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
+            int tileRipple = (pal.onSurface & 0x00FFFFFF) | 0x18000000;
+            tracksTile.setBackground(createM3Ripple(getTileBgColor(), tileRipple, 18, 18, 0));
             tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
             tracksTile.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     presentFragment(new FullTopSongsActivity(0));
                 }
             });
@@ -4256,8 +4505,9 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.addView(todayTracksTv);
 
             TextView tracksLabel = new TextView(context);
-            tracksLabel.setText(isRu ? "ПРОСЛУШАНО ТРЕКОВ ›" : "TRACKS PLAYED ›");
-            tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            tracksLabel.setText(isRu ? "Прослушано треков ›" : "Tracks played ›");
+            tracksLabel.setAllCaps(false);
+            tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             tracksLabel.setTypeface(AndroidUtilities.bold());
             tracksLabel.setTextColor(getTextSecondaryColor());
             tracksLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
@@ -4591,7 +4841,8 @@ public static StatsStore getInstance(long accountKey) {
             LinearLayout container = createSectionContainer(context);
 
             colCheck = new TextCheckCell(context);
-            colCheck.setBackground(Theme.getSelectorDrawable(false));
+            M3Palette colPal = getM3Palette(context);
+            colCheck.setBackground(createM3Ripple(Color.TRANSPARENT, (colPal.onSurface & 0x00FFFFFF) | 0x18000000, 0, 0, 0));
             int mixIcon = getResDrawable("filled_widget_music", "msg_filled_data_music", "files_music");
             if (mixIcon != 0) {
                 colCheck.setColorfullIcon(0xFF8B5CF6, mixIcon);
@@ -4640,9 +4891,9 @@ public static StatsStore getInstance(long accountKey) {
             });
             colTilesContainer.addView(pastCell, LayoutHelper.createLinear(MP, WC));
 
-            parent.addView(container, LayoutHelper.createLinear(MP, WC));
+            parent.addView(container, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 4));
             colDescCell = createFooterCell(context, "");
-            parent.addView(colDescCell, LayoutHelper.createLinear(MP, WC));
+            parent.addView(colDescCell, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 8));
             updateCollectionsCard();
         }
 
@@ -4693,7 +4944,7 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout tracksTile = new LinearLayout(context);
             tracksTile.setOrientation(LinearLayout.VERTICAL);
-            tracksTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            tracksTile.setBackground(createM3Shape(getTileBgColor(), 18, 18, 0));
             tracksTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTracksValTv = new TextView(context);
@@ -4703,8 +4954,9 @@ public static StatsStore getInstance(long accountKey) {
             tracksTile.addView(recordTracksValTv);
 
             TextView tracksLabel = new TextView(context);
-            tracksLabel.setText(isRu ? "ТРЕКОВ ЗА ДЕНЬ" : "TRACKS IN DAY");
-            tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            tracksLabel.setText(isRu ? "Треков за день" : "Tracks in a day");
+            tracksLabel.setAllCaps(false);
+            tracksLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             tracksLabel.setTypeface(AndroidUtilities.bold());
             tracksLabel.setTextColor(getTextSecondaryColor());
             tracksLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
@@ -4721,7 +4973,7 @@ public static StatsStore getInstance(long accountKey) {
 
             LinearLayout timeTile = new LinearLayout(context);
             timeTile.setOrientation(LinearLayout.VERTICAL);
-            timeTile.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            timeTile.setBackground(createM3Shape(getTileBgColor(), 18, 18, 0));
             timeTile.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
 
             recordTimeValTv = new TextView(context);
@@ -4731,8 +4983,9 @@ public static StatsStore getInstance(long accountKey) {
             timeTile.addView(recordTimeValTv);
 
             TextView timeLabel = new TextView(context);
-            timeLabel.setText(isRu ? "ВРЕМЕНИ ЗА ДЕНЬ" : "TIME IN DAY");
-            timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            timeLabel.setText(isRu ? "Времени за день" : "Time in a day");
+            timeLabel.setAllCaps(false);
+            timeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             timeLabel.setTypeface(AndroidUtilities.bold());
             timeLabel.setTextColor(getTextSecondaryColor());
             timeLabel.setPadding(0, AndroidUtilities.dp(4), 0, 0);
@@ -4754,7 +5007,7 @@ public static StatsStore getInstance(long accountKey) {
             LinearLayout col = new LinearLayout(context);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER);
-            col.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), getTileBgColor()));
+            col.setBackground(createM3Shape(getTileBgColor(), 18, 18, 0));
             col.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12));
 
             TextView lbl = new TextView(context);
@@ -4808,27 +5061,59 @@ public static StatsStore getInstance(long accountKey) {
 
         private void buildShareBannerCard(Context context, LinearLayout parent) {
             boolean isRu = isRussian();
-            LinearLayout container = createSectionContainer(context);
-            container.addView(createHeaderCell(context, isRu ? "Поделиться статистикой" : "Share Stats"), LayoutHelper.createLinear(MP, WC));
+            M3Palette pal = getM3Palette(context);
 
-            TextCell shareCell = createCell(context);
-            shareCell.setText(isRu ? "Создать карточку статистики" : "Create Share Card", false);
-            int shareIcon = getResDrawable("msg_share_filled", "msg_share");
-            if (shareIcon != 0) {
-                shareCell.setColorfulIcon(0xFF3B82F6, 0xFF6366F1, shareIcon);
-            }
-            setRowSubtitle(shareCell, isRu ? "Карточка с итогами для друзей" : "Stylish music highlights card");
-            shareCell.setOnClickListener(new View.OnClickListener() {
+            LinearLayout hero = new LinearLayout(context);
+            hero.setOrientation(LinearLayout.VERTICAL);
+            int ripple = (pal.onPrimaryContainer & 0x00FFFFFF) | 0x1F000000;
+            hero.setBackground(createM3Ripple(pal.primaryContainer, ripple, 28, 28, 0));
+            hero.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(18), AndroidUtilities.dp(20), AndroidUtilities.dp(18));
+            hero.setClickable(true);
+            hero.setFocusable(true);
+
+            LinearLayout topRow = new LinearLayout(context);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView titleTv = new TextView(context);
+            titleTv.setText(isRu ? "Поделиться статистикой" : "Share Stats");
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            titleTv.setTypeface(AndroidUtilities.bold());
+            titleTv.setTextColor(pal.onPrimaryContainer);
+            topRow.addView(titleTv, new LinearLayout.LayoutParams(0, WC, 1.0f));
+
+            TextView ctaBtn = new TextView(context);
+            ctaBtn.setText(isRu ? "Создать →" : "Create →");
+            ctaBtn.setAllCaps(false);
+            ctaBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            ctaBtn.setTypeface(AndroidUtilities.bold());
+            ctaBtn.setTextColor(pal.onPrimary);
+            int btnRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+            ctaBtn.setBackground(createM3Ripple(pal.primary, btnRipple, 999, 999, 0));
+            ctaBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+            topRow.addView(ctaBtn, LayoutHelper.createLinear(WC, WC));
+            hero.addView(topRow);
+
+            TextView subTv = new TextView(context);
+            subTv.setText(isRu
+                ? "Создайте красивую карточку со своими музыкальными итогами и поделитесь с друзьями"
+                : "Create a stylish card with your music highlights to share with friends");
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subTv.setTextColor((pal.onPrimaryContainer & 0x00FFFFFF) | 0xCC000000);
+            subTv.setPadding(0, AndroidUtilities.dp(8), 0, 0);
+            hero.addView(subTv);
+
+            View.OnClickListener openShare = new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     presentFragment(new ShareStatsActivity());
                 }
-            });
-            container.addView(shareCell, LayoutHelper.createLinear(MP, WC));
-            parent.addView(container, LayoutHelper.createLinear(MP, WC));
-            parent.addView(createFooterCell(context, isRu
-                ? "Создайте красивую карточку со своими музыкальными итогами и поделитесь с друзьями"
-                : "Create a stylish card with your music highlights to share with friends"), LayoutHelper.createLinear(MP, WC));
+            };
+            hero.setOnClickListener(openShare);
+            ctaBtn.setOnClickListener(openShare);
+
+            parent.addView(hero, LayoutHelper.createLinear(MP, WC, 0, 0, 0, 12));
         }
         public void refreshAllUI() {
             StatsTracker.getInstance().flushActiveTimeToStore();
@@ -5009,9 +5294,10 @@ public static StatsStore getInstance(long accountKey) {
             weekRow.setOrientation(LinearLayout.HORIZONTAL);
             weekRow.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(8));
 
-            int strokeGrey = Theme.getColor(Theme.key_divider);
-            int strokeOrange = 0xFFF97316;
-            int fillTodayBlue = Theme.getColor(Theme.key_featuredStickers_addButton) & 0x26FFFFFF;
+            M3Palette pal = getM3Palette(context);
+            int strokeGrey = pal.outlineVariant;
+            int strokeOrange = pal.streakFg;
+            int fillTodayBlue = pal.primaryContainer;
 
             boolean todayListened = false;
             long todaySeconds = 0;
@@ -5048,18 +5334,21 @@ public static StatsStore getInstance(long accountKey) {
                 numTv.setGravity(Gravity.CENTER);
 
                 GradientDrawable gd = new GradientDrawable();
-                gd.setCornerRadius(AndroidUtilities.dp(8));
+                gd.setCornerRadius(AndroidUtilities.dp(999));
                 if (isToday) {
                     gd.setColor(fillTodayBlue);
+                } else if (listened) {
+                    gd.setColor(pal.streakBg);
                 } else {
-                    gd.setColor(Color.TRANSPARENT);
+                    gd.setColor(pal.surfaceContainerHigh);
                 }
 
                 if (listened) {
-                    gd.setStroke(AndroidUtilities.dp(2), strokeOrange);
-                    numTv.setTextColor(isToday ? getAccentColor() : 0xFFF97316);
+                    gd.setStroke(AndroidUtilities.dp(1.5f), strokeOrange);
+                    numTv.setTextColor(isToday ? pal.onPrimaryContainer : strokeOrange);
+                } else if (isToday) {
+                    numTv.setTextColor(pal.onPrimaryContainer);
                 } else {
-                    gd.setStroke(AndroidUtilities.dp(1), strokeGrey);
                     numTv.setTextColor(getTextSecondaryColor());
                 }
 
@@ -5452,8 +5741,9 @@ public static StatsStore getInstance(long accountKey) {
                 }
             }
 
-            // Draw horizontal grid lines
-            gridPaint.setColor(Theme.getColor(Theme.key_divider));
+            // Draw horizontal grid lines (M3 outlineVariant)
+            M3Palette pal = M3Palette.resolve(getContext());
+            gridPaint.setColor((pal.outlineVariant & 0x00FFFFFF) | 0x80000000);
             float yBottom = height - padBottom;
             canvas.drawLine(padLeft, yBottom, width - padRight, yBottom, gridPaint);
             canvas.drawLine(padLeft, yBottom - plotHeight * 0.5f, width - padRight, yBottom - plotHeight * 0.5f, gridPaint);
@@ -5463,8 +5753,8 @@ public static StatsStore getInstance(long accountKey) {
             float slotWidth = plotWidth / n;
             float barWidth = Math.max(AndroidUtilities.dp(4), Math.min(slotWidth * 0.65f, AndroidUtilities.dp(22)));
 
-            int primaryColor = MusicStatsActivity.getAccentColor();
-            int inactiveColor = (Theme.getColor(Theme.key_windowBackgroundWhiteGrayText) & 0x00FFFFFF) | 0x28000000;
+            int primaryColor = pal.primary;
+            int inactiveColor = pal.surfaceContainerHighest;
 
             textPaint.setTextSize(AndroidUtilities.dp(10));
             textPaint.setTypeface(Typeface.DEFAULT);
@@ -5487,29 +5777,29 @@ public static StatsStore getInstance(long accountKey) {
                 if (i == selectedIndex || item.isToday) {
                     barPaint.setColor(primaryColor);
                 } else if (item.value > 0) {
-                    barPaint.setColor((primaryColor & 0x00FFFFFF) | 0x70000000);
+                    barPaint.setColor((primaryColor & 0x00FFFFFF) | 0x88000000);
                 } else {
                     barPaint.setColor(inactiveColor);
                 }
 
-                float r = AndroidUtilities.dp(4);
+                float r = Math.min(barWidth * 0.5f, AndroidUtilities.dp(8));
                 canvas.drawRoundRect(rectF, r, r, barPaint);
 
                 // Bottom label
                 if (!TextUtils.isEmpty(item.label)) {
-                    textPaint.setColor(item.isToday ? primaryColor : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+                    textPaint.setColor(item.isToday ? primaryColor : pal.onSurfaceVariant);
                     textPaint.setTypeface(item.isToday ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                     canvas.drawText(item.label, centerX, height - AndroidUtilities.dp(6), textPaint);
                 }
 
                 // If bar is tall enough and few bars (week), draw value on top
                 if (n <= 7 && item.value > 0 && selectedIndex == -1) {
-                    textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                    textPaint.setColor(pal.onSurfaceVariant);
                     canvas.drawText(item.formattedValue, centerX, top - AndroidUtilities.dp(4), textPaint);
                 }
             }
 
-            // Draw Tooltip if touched
+            // Draw Tooltip if touched (M3 capsule pill)
             if (selectedIndex >= 0 && selectedIndex < items.size()) {
                 ChartBarItem item = items.get(selectedIndex);
                 float centerX = padLeft + (selectedIndex + 0.5f) * slotWidth;
@@ -5518,22 +5808,20 @@ public static StatsStore getInstance(long accountKey) {
                 textPaint.setTextSize(AndroidUtilities.dp(11));
                 textPaint.setTypeface(Typeface.DEFAULT_BOLD);
                 float textW = textPaint.measureText(tipText);
-                float tipW = textW + AndroidUtilities.dp(16);
-                float tipH = AndroidUtilities.dp(22);
+                float tipW = textW + AndroidUtilities.dp(18);
+                float tipH = AndroidUtilities.dp(24);
 
                 float tipLeft = centerX - tipW * 0.5f;
                 if (tipLeft < padLeft) tipLeft = padLeft;
                 if (tipLeft + tipW > width - padRight) tipLeft = width - padRight - tipW;
-                float tipTop = AndroidUtilities.dp(4);
+                float tipTop = AndroidUtilities.dp(3);
 
                 rectF.set(tipLeft, tipTop, tipLeft + tipW, tipTop + tipH);
-                int tipBg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
-                if (tipBg != 0) tooltipPaint.setColor(tipBg);
-                canvas.drawRoundRect(rectF, AndroidUtilities.dp(6), AndroidUtilities.dp(6), tooltipPaint);
+                tooltipPaint.setColor(pal.primaryContainer);
+                canvas.drawRoundRect(rectF, tipH * 0.5f, tipH * 0.5f, tooltipPaint);
 
-                int tipTxtCol = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem);
-                textPaint.setColor(tipTxtCol != 0 ? tipTxtCol : Color.WHITE);
-                canvas.drawText(tipText, rectF.centerX(), tipTop + AndroidUtilities.dp(15), textPaint);
+                textPaint.setColor(pal.onPrimaryContainer);
+                canvas.drawText(tipText, rectF.centerX(), tipTop + AndroidUtilities.dp(16), textPaint);
             }
         }
     }
@@ -7539,10 +7827,7 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(isRussian() ? "Топ песен" : "Top Tracks");
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            styleActionBarM3(actionBar, context);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -7552,11 +7837,20 @@ public static StatsStore getInstance(long accountKey) {
 
             ScrollView scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
+            scrollView.setClipToPadding(false);
+            scrollView.setVerticalScrollBarEnabled(false);
             scrollView.setBackgroundColor(MusicStatsActivity.getTabBgColor());
             fragmentView = scrollView;
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
+            content.setClipToPadding(false);
+            content.setPadding(
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(12),
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
             LinearLayout card = MusicStatsActivity.createSectionContainer(context);
@@ -7767,10 +8061,7 @@ public static StatsStore getInstance(long accountKey) {
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             boolean isRu = isRussian();
             actionBar.setTitle(isRu ? (collectionType == 0 ? "Подборка: Любимые" : "Подборка: Прошлое") : (collectionType == 0 ? "Mix: Favorites" : "Mix: Flashback"));
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            styleActionBarM3(actionBar, context);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -7971,17 +8262,24 @@ public static StatsStore getInstance(long accountKey) {
             controlsRow.addView(btnAutoNext, LayoutHelper.createLinear(40, 40));
 
             playerCard.addView(controlsRow, LayoutHelper.createLinear(MP, WC));
-            root.addView(playerCard, LayoutHelper.createLinear(MP, WC));
-            root.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
+            root.addView(playerCard, LayoutHelper.createLinear(MP, WC, 16, 12, 16, 12));
 
             // Scrollable track list
             ScrollView sv = new ScrollView(context);
             sv.setFillViewport(true);
+            sv.setClipToPadding(false);
+            sv.setVerticalScrollBarEnabled(false);
             root.addView(sv, new LinearLayout.LayoutParams(MP, 0, 1.0f));
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(0, 0, 0, 0);
+            content.setClipToPadding(false);
+            content.setPadding(
+                AndroidUtilities.dp(16),
+                0,
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             sv.addView(content, LayoutHelper.createFrame(MP, WC));
 
             LinearLayout listCard = MusicStatsActivity.createSectionContainer(context);
@@ -8001,7 +8299,6 @@ public static StatsStore getInstance(long accountKey) {
             listCard.addView(tracksContainer, LayoutHelper.createLinear(MP, WC));
 
             content.addView(listCard, LayoutHelper.createLinear(MP, WC));
-            content.addView(new ShadowSectionCell(context), LayoutHelper.createLinear(MP, WC));
 
             final Context fCtx = context;
             updateListRunnable = new Runnable() {
@@ -8146,10 +8443,7 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(isRussian() ? "Любимые исполнители" : "Favorite Artists");
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            styleActionBarM3(actionBar, context);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -8159,11 +8453,20 @@ public static StatsStore getInstance(long accountKey) {
 
             ScrollView scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
+            scrollView.setClipToPadding(false);
+            scrollView.setVerticalScrollBarEnabled(false);
             scrollView.setBackgroundColor(MusicStatsActivity.getTabBgColor());
             fragmentView = scrollView;
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
+            content.setClipToPadding(false);
+            content.setPadding(
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(12),
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             scrollView.addView(content, LayoutHelper.createFrame(MP, WC));
 
             LinearLayout card = MusicStatsActivity.createSectionContainer(context);
@@ -8405,16 +8708,17 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         static SongRowHolder create(Context context, String title, String artist) {
+            M3Palette pal = M3Palette.resolve(context);
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setClickable(true);
             root.setFocusable(true);
-            root.setBackground(Theme.getSelectorDrawable(false));
+            root.setBackground(createM3Ripple(Color.TRANSPARENT, (pal.onSurface & 0x00FFFFFF) | 0x18000000, 0, 0, 0));
 
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(10), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
+            row.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(6));
 
             TextView rankTv = new TextView(context);
             rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
@@ -8459,8 +8763,8 @@ public static StatsStore getInstance(long accountKey) {
             root.addView(meterBox, LayoutHelper.createLinear(MP, 3, 67, 0, 21, 8));
 
             View divider = new View(context);
-            divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
-            root.addView(divider, LayoutHelper.createLinear(MP, 1, 67, 0, 0, 0));
+            divider.setBackgroundColor((pal.outlineVariant & 0x00FFFFFF) | 0x66000000);
+            root.addView(divider, LayoutHelper.createLinear(MP, 1, 62, 0, 16, 0));
 
             SongRowHolder h = new SongRowHolder(title, artist, root, rankTv, titleTv, subTv, valTv, meterBox, meterFill, meterTrack, divider);
             root.setTag(h);
@@ -8468,21 +8772,19 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         static void styleBadge(TextView rankTv, int index, boolean isPlaying) {
-            int acc = MusicStatsActivity.getAccentColor();
-            int green = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
-            if (green == 0) green = 0xFF10B981;
+            M3Palette pal = M3Palette.resolve(rankTv.getContext());
             if (isPlaying) {
                 rankTv.setText("▶");
-                rankTv.setTextColor(green);
-                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), (green & 0x00FFFFFF) | 0x24000000));
+                rankTv.setTextColor(pal.playingFg);
+                rankTv.setBackground(createM3Shape(pal.playingBg, 999, 999, 0));
             } else if (index < 3) {
                 rankTv.setText(String.valueOf(index + 1));
-                rankTv.setTextColor(acc);
-                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), (acc & 0x00FFFFFF) | 0x1E000000));
+                rankTv.setTextColor(pal.onPrimaryContainer);
+                rankTv.setBackground(createM3Shape(pal.primaryContainer, 999, 999, 0));
             } else {
                 rankTv.setText(String.valueOf(index + 1));
-                rankTv.setTextColor(MusicStatsActivity.getTextSecondaryColor());
-                rankTv.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), MusicStatsActivity.getTileBgColor()));
+                rankTv.setTextColor(pal.onSurfaceVariant);
+                rankTv.setBackground(createM3Shape(pal.surfaceContainerHigh, 999, 999, 0));
             }
         }
 
@@ -8548,16 +8850,17 @@ public static StatsStore getInstance(long accountKey) {
         }
 
         static ArtistRowHolder create(Context context, String artist) {
+            M3Palette pal = M3Palette.resolve(context);
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setClickable(true);
             root.setFocusable(true);
-            root.setBackground(Theme.getSelectorDrawable(false));
+            root.setBackground(createM3Ripple(Color.TRANSPARENT, (pal.onSurface & 0x00FFFFFF) | 0x18000000, 0, 0, 0));
 
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(10), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
+            row.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(6));
 
             TextView rankTv = new TextView(context);
             rankTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
@@ -8599,11 +8902,11 @@ public static StatsStore getInstance(long accountKey) {
             View meterTrack = new View(context);
             meterBox.addView(meterFill, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
             meterBox.addView(meterTrack, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(3), 0.5f));
-            root.addView(meterBox, LayoutHelper.createLinear(MP, 3, 67, 0, 21, 8));
+            root.addView(meterBox, LayoutHelper.createLinear(MP, 3, 62, 0, 16, 8));
 
             View divider = new View(context);
-            divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
-            root.addView(divider, LayoutHelper.createLinear(MP, 1, 67, 0, 0, 0));
+            divider.setBackgroundColor((pal.outlineVariant & 0x00FFFFFF) | 0x66000000);
+            root.addView(divider, LayoutHelper.createLinear(MP, 1, 62, 0, 16, 0));
 
             ArtistRowHolder h = new ArtistRowHolder(artist, root, rankTv, nameTv, subTv, timeTv, meterBox, meterFill, meterTrack, divider);
             root.setTag(h);
@@ -10041,18 +10344,25 @@ public static StatsStore getInstance(long accountKey) {
                 sGradientPreset = sp.getInt("share_gradient_preset", 0);
             }
 
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            M3Palette pal = M3Palette.resolve(context);
+            styleActionBarM3(actionBar, context);
 
             ScrollView scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
+            scrollView.setClipToPadding(false);
+            scrollView.setVerticalScrollBarEnabled(false);
             scrollView.setBackgroundColor(MusicStatsActivity.getTabBgColor());
             fragmentView = scrollView;
 
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
+            root.setClipToPadding(false);
+            root.setPadding(
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(12),
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             scrollView.addView(root, LayoutHelper.createFrame(MP, WC));
 
             // 1. Preview + Primary Actions Section
@@ -10067,30 +10377,36 @@ public static StatsStore getInstance(long accountKey) {
 
             TextView btnSave = new TextView(context);
             btnSave.setText(isRu ? "В галерею" : "To Gallery");
+            btnSave.setAllCaps(false);
             btnSave.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             btnSave.setTypeface(AndroidUtilities.bold());
             btnSave.setGravity(Gravity.CENTER);
-            btnSave.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            btnSave.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            int saveRipple = (pal.onSecondaryContainer & 0x00FFFFFF) | 0x22000000;
+            btnSave.setBackground(createM3Ripple(pal.secondaryContainer, saveRipple, 999, 999, 0));
+            btnSave.setTextColor(pal.onSecondaryContainer);
             btnSave.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnSave.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     saveCard(context);
                 }
             });
 
             TextView btnShare = new TextView(context);
             btnShare.setText(isRu ? "Поделиться" : "Share");
+            btnShare.setAllCaps(false);
             btnShare.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             btnShare.setTypeface(AndroidUtilities.bold());
             btnShare.setGravity(Gravity.CENTER);
-            btnShare.setTextColor(Color.WHITE);
-            btnShare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getAccentColor(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+            btnShare.setTextColor(pal.onPrimary);
+            int shareRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+            btnShare.setBackground(createM3Ripple(pal.primary, shareRipple, 999, 999, 0));
             btnShare.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnShare.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     shareCard(context);
                 }
             });
@@ -10784,12 +11100,25 @@ public static StatsStore getInstance(long accountKey) {
                     } catch (Exception ignored) {}
                 }
 
-                final AlertDialog.Builder builder = new AlertDialog.Builder(fContext);
-                builder.setTitle(isRu ? "Календарь ударного режима" : "Streak Calendar");
+                final M3Palette pal = M3Palette.resolve(fContext);
+                final Dialog dialog = new Dialog(fContext);
+                dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+                FrameLayout outer = new FrameLayout(fContext);
+                outer.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(18), AndroidUtilities.dp(18), AndroidUtilities.dp(18));
 
                 final LinearLayout card = new LinearLayout(fContext);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(4), AndroidUtilities.dp(21), 0);
+                card.setBackground(createM3Shape(pal.surfaceContainerHigh, 28, 28, 0));
+                card.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(18));
+
+                TextView dlgTitle = new TextView(fContext);
+                dlgTitle.setText(isRu ? "Календарь ударного режима" : "Streak Calendar");
+                dlgTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+                dlgTitle.setTypeface(AndroidUtilities.bold());
+                dlgTitle.setTextColor(pal.onSurface);
+                dlgTitle.setPadding(0, 0, 0, AndroidUtilities.dp(12));
+                card.addView(dlgTitle);
 
 
                 // 1. Navigation row: [‹]  [Октябрь 2026]  [›]
@@ -10807,19 +11136,20 @@ public static StatsStore getInstance(long accountKey) {
                 navRow.setGravity(Gravity.CENTER_VERTICAL);
                 navRow.setPadding(0, 0, 0, AndroidUtilities.dp(10));
 
+                int navRipple = (pal.onSurface & 0x00FFFFFF) | 0x1A000000;
                 final TextView btnPrev = new TextView(fContext);
                 btnPrev.setText("‹");
                 btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
                 btnPrev.setTypeface(Typeface.DEFAULT_BOLD);
-                btnPrev.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                btnPrev.setTextColor(pal.onSurface);
                 btnPrev.setGravity(Gravity.CENTER);
-                btnPrev.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
-                navRow.addView(btnPrev, LayoutHelper.createLinear(32, 32));
+                btnPrev.setBackground(createM3Ripple(pal.surfaceContainer, navRipple, 999, 999, 0));
+                navRow.addView(btnPrev, LayoutHelper.createLinear(34, 34));
 
                 final TextView monthYearTv = new TextView(fContext);
                 monthYearTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 monthYearTv.setTypeface(AndroidUtilities.bold());
-                monthYearTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                monthYearTv.setTextColor(pal.onSurface);
                 monthYearTv.setGravity(Gravity.CENTER);
                 navRow.addView(monthYearTv, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
@@ -10827,10 +11157,10 @@ public static StatsStore getInstance(long accountKey) {
                 btnNext.setText("›");
                 btnNext.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
                 btnNext.setTypeface(Typeface.DEFAULT_BOLD);
-                btnNext.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                btnNext.setTextColor(pal.onSurface);
                 btnNext.setGravity(Gravity.CENTER);
-                btnNext.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
-                navRow.addView(btnNext, LayoutHelper.createLinear(32, 32));
+                btnNext.setBackground(createM3Ripple(pal.surfaceContainer, navRipple, 999, 999, 0));
+                navRow.addView(btnNext, LayoutHelper.createLinear(34, 34));
                 card.addView(navRow);
 
                 // 2. Days of week row
@@ -10844,7 +11174,7 @@ public static StatsStore getInstance(long accountKey) {
                     tv.setText(isRu ? dowLabelsRu[i] : dowLabelsEn[i]);
                     tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                     tv.setTypeface(Typeface.DEFAULT_BOLD);
-                    tv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
+                    tv.setTextColor(pal.onSurfaceVariant);
                     tv.setGravity(Gravity.CENTER);
                     dowRow.addView(tv, new LinearLayout.LayoutParams(0, -2, 1.0f));
                 }
@@ -10855,21 +11185,21 @@ public static StatsStore getInstance(long accountKey) {
                 gridContainer.setOrientation(LinearLayout.VERTICAL);
                 card.addView(gridContainer, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
 
-                // 4. Selected Day Detail card
+                // 4. Selected Day Detail card (M3 tonal surfaceContainer)
                 final LinearLayout detailCard = new LinearLayout(fContext);
                 detailCard.setOrientation(LinearLayout.VERTICAL);
-                detailCard.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
+                detailCard.setBackground(createM3Shape(pal.surfaceContainer, 18, 18, 0));
                 detailCard.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
 
                 final TextView detailDateTv = new TextView(fContext);
                 detailDateTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                 detailDateTv.setTypeface(AndroidUtilities.bold());
-                detailDateTv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                detailDateTv.setTextColor(pal.onSurface);
                 detailCard.addView(detailDateTv);
 
                 final TextView detailStatsTv = new TextView(fContext);
                 detailStatsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                detailStatsTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
+                detailStatsTv.setTextColor(pal.onSurfaceVariant);
                 detailStatsTv.setPadding(0, AndroidUtilities.dp(2), 0, 0);
                 detailCard.addView(detailStatsTv);
 
@@ -10877,10 +11207,10 @@ public static StatsStore getInstance(long accountKey) {
 
                 // 5. Month Summary Text
                 final TextView monthSummaryTv = new TextView(fContext);
-                monthSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+                monthSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
                 monthSummaryTv.setGravity(Gravity.CENTER);
-                monthSummaryTv.setTextColor(Theme.getColor(Theme.key_dialogTextGray));
-                card.addView(monthSummaryTv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 10));
+                monthSummaryTv.setTextColor(pal.onSurfaceVariant);
+                card.addView(monthSummaryTv, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 14));
 
 
                 final Runnable[] renderHolder = new Runnable[1];
@@ -10941,32 +11271,32 @@ public static StatsStore getInstance(long accountKey) {
                                     int cellBg = Color.TRANSPARENT;
                                     int strokeCol = 0;
                                     float strokeW = 0f;
-                                    int txtCol = Theme.getColor(Theme.key_dialogTextBlack);
+                                    int txtCol = pal.onSurface;
 
                                     if (isSelected) {
-                                        cellBg = MusicStatsActivity.getAccentColor();
-                                        txtCol = Color.WHITE;
+                                        cellBg = pal.primary;
+                                        txtCol = pal.onPrimary;
                                         strokeCol = 0;
                                         strokeW = 0f;
                                     } else if (listened) {
-                                        cellBg = (Theme.getColor(Theme.key_windowBackgroundWhiteGreenText) & 0x00FFFFFF) | 0x2C000000;
-                                        strokeCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+                                        cellBg = pal.playingBg;
+                                        strokeCol = pal.playingFg;
                                         strokeW = 1.2f;
-                                        txtCol = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText);
+                                        txtCol = pal.playingFg;
                                     } else if (isToday) {
-                                        cellBg = (MusicStatsActivity.getAccentColor() & 0x00FFFFFF) | 0x1A000000;
-                                        strokeCol = MusicStatsActivity.getAccentColor();
+                                        cellBg = pal.primaryContainer;
+                                        strokeCol = pal.primary;
                                         strokeW = 1.2f;
-                                        txtCol = MusicStatsActivity.getAccentColor();
+                                        txtCol = pal.onPrimaryContainer;
                                     } else if (isPast) {
-                                        txtCol = Theme.getColor(Theme.key_dialogTextGray);
-                                        strokeCol = Theme.isCurrentThemeDark() ? 0x22FFFFFF : 0x1A000000;
+                                        txtCol = pal.onSurfaceVariant;
+                                        strokeCol = pal.outlineVariant;
                                         strokeW = 0.8f;
                                     } else {
-                                        txtCol = Theme.isCurrentThemeDark() ? 0x33FFFFFF : 0x33000000;
+                                        txtCol = (pal.onSurfaceVariant & 0x00FFFFFF) | 0x4D000000;
                                     }
 
-                                    dayTv.setBackground(MusicStatsActivity.createSquircleDrawable(cellBg, strokeCol, strokeW, 9));
+                                    dayTv.setBackground(MusicStatsActivity.createSquircleDrawable(cellBg, strokeCol, strokeW, 999));
                                     dayTv.setTextColor(txtCol);
                                     dayTv.setTypeface(Typeface.DEFAULT_BOLD);
 
@@ -11082,11 +11412,45 @@ public static StatsStore getInstance(long accountKey) {
 
                 renderHolder[0].run();
 
-                builder.setView(card);
+                LinearLayout btnRow = new LinearLayout(fContext);
+                btnRow.setOrientation(LinearLayout.HORIZONTAL);
+                btnRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+
                 if (onDateSelected != null) {
-                    builder.setPositiveButton(isRu ? "Выбрать" : "Select", new AlertDialog.OnButtonClickListener() {
+                    TextView cancelBtn = new TextView(fContext);
+                    cancelBtn.setText(isRu ? "Отмена" : "Cancel");
+                    cancelBtn.setAllCaps(false);
+                    cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    cancelBtn.setTypeface(AndroidUtilities.bold());
+                    cancelBtn.setTextColor(pal.onSecondaryContainer);
+                    cancelBtn.setGravity(Gravity.CENTER);
+                    int secRipple = (pal.onSecondaryContainer & 0x00FFFFFF) | 0x22000000;
+                    cancelBtn.setBackground(createM3Ripple(pal.secondaryContainer, secRipple, 999, 999, 0));
+                    cancelBtn.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
+                    cancelBtn.setOnClickListener(new View.OnClickListener() {
                         @Override
-                        public void onClick(AlertDialog d, int which) {
+                        public void onClick(View v) {
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            dialog.dismiss();
+                        }
+                    });
+                    btnRow.addView(cancelBtn, LayoutHelper.createLinear(WC, WC, 0, 0, 8, 0));
+
+                    TextView okBtn = new TextView(fContext);
+                    okBtn.setText(isRu ? "Выбрать" : "Select");
+                    okBtn.setAllCaps(false);
+                    okBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    okBtn.setTypeface(AndroidUtilities.bold());
+                    okBtn.setTextColor(pal.onPrimary);
+                    okBtn.setGravity(Gravity.CENTER);
+                    int priRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+                    okBtn.setBackground(createM3Ripple(pal.primary, priRipple, 999, 999, 0));
+                    okBtn.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(10));
+                    okBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            dialog.dismiss();
                             try {
                                 onDateSelected.onDateSelected(selectedDateHolder[0]);
                             } catch (Throwable t) {
@@ -11094,11 +11458,36 @@ public static StatsStore getInstance(long accountKey) {
                             }
                         }
                     });
-                    builder.setNegativeButton(isRu ? "Отмена" : "Cancel", null);
+                    btnRow.addView(okBtn, LayoutHelper.createLinear(WC, WC));
                 } else {
-                    builder.setPositiveButton(isRu ? "Закрыть" : "Close", null);
+                    TextView closeBtn = new TextView(fContext);
+                    closeBtn.setText(isRu ? "Закрыть" : "Close");
+                    closeBtn.setAllCaps(false);
+                    closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    closeBtn.setTypeface(AndroidUtilities.bold());
+                    closeBtn.setTextColor(pal.onPrimary);
+                    closeBtn.setGravity(Gravity.CENTER);
+                    int priRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+                    closeBtn.setBackground(createM3Ripple(pal.primary, priRipple, 999, 999, 0));
+                    closeBtn.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(10), AndroidUtilities.dp(22), AndroidUtilities.dp(10));
+                    closeBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            dialog.dismiss();
+                        }
+                    });
+                    btnRow.addView(closeBtn, LayoutHelper.createLinear(WC, WC));
                 }
-                builder.show();
+
+                card.addView(btnRow, LayoutHelper.createLinear(MP, WC));
+                outer.addView(card, LayoutHelper.createFrame(MP, WC));
+                dialog.setContentView(outer);
+                if (dialog.getWindow() != null) {
+                    dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                    dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                }
+                dialog.show();
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -11241,10 +11630,7 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(String.format(isRussian() ? "\u0418\u0442\u043e\u0433\u0438 \u0433\u043e\u0434\u0430 %d" : "Year in Music %d", reviewYear));
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            styleActionBarM3(actionBar, context);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -11914,10 +12300,8 @@ public static StatsStore getInstance(long accountKey) {
             }
             actionBar.setBackButtonDrawable(new BackDrawable(false));
             actionBar.setTitle(isRussian() ? "Поделиться итогами" : "Share Year Review");
-            actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
-            actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
-            actionBar.setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false);
-            actionBar.setItemsBackgroundColor(Theme.getColor(Theme.key_actionBarDefaultSelector), false);
+            M3Palette pal = M3Palette.resolve(context);
+            styleActionBarM3(actionBar, context);
             actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                 @Override
                 public void onItemClick(int id) {
@@ -11930,10 +12314,19 @@ public static StatsStore getInstance(long accountKey) {
             final boolean isRu = isRussian();
             ScrollView sv = new ScrollView(context);
             sv.setFillViewport(true);
+            sv.setClipToPadding(false);
+            sv.setVerticalScrollBarEnabled(false);
             sv.setBackgroundColor(MusicStatsActivity.getTabBgColor());
 
             LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
+            root.setClipToPadding(false);
+            root.setPadding(
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(12),
+                AndroidUtilities.dp(16),
+                AndroidUtilities.dp(28) + getBottomNavInset()
+            );
             sv.addView(root, LayoutHelper.createFrame(MP, WC));
 
             // 1. Live Preview + Action Buttons
@@ -11949,30 +12342,36 @@ public static StatsStore getInstance(long accountKey) {
 
             TextView btnSave = new TextView(context);
             btnSave.setText(isRu ? "В галерею" : "To Gallery");
+            btnSave.setAllCaps(false);
             btnSave.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             btnSave.setTypeface(AndroidUtilities.bold());
             btnSave.setGravity(Gravity.CENTER);
-            btnSave.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getTileBgColor(), Theme.getColor(Theme.key_listSelector)));
-            btnSave.setTextColor(MusicStatsActivity.getTextPrimaryColor());
+            int saveRipple = (pal.onSecondaryContainer & 0x00FFFFFF) | 0x22000000;
+            btnSave.setBackground(createM3Ripple(pal.secondaryContainer, saveRipple, 999, 999, 0));
+            btnSave.setTextColor(pal.onSecondaryContainer);
             btnSave.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnSave.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     saveCollage(context);
                 }
             });
 
             TextView btnShare = new TextView(context);
             btnShare.setText(isRu ? "Поделиться" : "Share");
+            btnShare.setAllCaps(false);
             btnShare.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             btnShare.setTypeface(AndroidUtilities.bold());
             btnShare.setGravity(Gravity.CENTER);
-            btnShare.setTextColor(Color.WHITE);
-            btnShare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12), MusicStatsActivity.getAccentColor(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+            btnShare.setTextColor(pal.onPrimary);
+            int shareRipple = (pal.onPrimary & 0x00FFFFFF) | 0x26000000;
+            btnShare.setBackground(createM3Ripple(pal.primary, shareRipple, 999, 999, 0));
             btnShare.setPadding(0, AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13));
             btnShare.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     shareCollage(context);
                 }
             });

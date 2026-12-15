@@ -55,7 +55,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.3.30"
+__version__ = "1.4.0"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
@@ -1910,12 +1910,12 @@ class MusicStats(BasePlugin):
             card = LinearLayout(context)
             card.setOrientation(LinearLayout.HORIZONTAL)
             card.setGravity(Gravity.CENTER_VERTICAL)
-            card.setPadding(dp(14), dp(12), dp(14), dp(12))
-            card.setBackground(_round_bg(Theme.getColor(Theme.key_windowBackgroundWhite), dp(16)))
+            card.setPadding(dp(16), dp(14), dp(16), dp(14))
+            card.setBackground(_round_bg(Theme.getColor(Theme.key_windowBackgroundWhite), dp(22)))
 
             icon_box = FrameLayout(context)
             accent_col = Theme.getColor(Theme.key_featuredStickers_addButton)
-            icon_box.setBackground(_round_bg(accent_col, dp(12)))
+            icon_box.setBackground(_round_bg(accent_col, dp(16)))
 
             icon_tv = TextView(context)
             icon_tv.setText("📢")
@@ -4104,13 +4104,13 @@ class MusicStats(BasePlugin):
                 def dp(px):
                     return AndroidUtilities.dp(float(px))
 
-                def _round_bg(color, radius_dp=16):
+                def _round_bg(color, radius_dp=22):
                     gd = GradientDrawable()
                     gd.setColor(to_signed(color))
                     gd.setCornerRadius(float(dp(radius_dp)))
                     return gd
 
-                def _btn_bg(color, radius_dp=10):
+                def _btn_bg(color, radius_dp=999):
                     gd = GradientDrawable()
                     gd.setColor(to_signed(color))
                     gd.setCornerRadius(float(dp(radius_dp)))
@@ -4162,16 +4162,17 @@ class MusicStats(BasePlugin):
                 def _make_button(text, on_click_fn, is_accent=False):
                     btn = TextView(act)
                     btn.setText(text)
+                    btn.setAllCaps(False)
                     btn.setTextSize(13)
                     btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                     btn.setGravity(Gravity.CENTER)
                     if is_accent:
                         btn.setTextColor(to_signed(0xFFFFFFFF))
-                        btn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(8), accent_color, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)))
+                        btn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(999), accent_color, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)))
                     else:
                         btn.setTextColor(btn_text_col)
-                        btn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(8), btn_bg_col, Theme.getColor(Theme.key_listSelector)))
-                    btn.setPadding(dp(12), dp(9), dp(12), dp(9))
+                        btn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(999), btn_bg_col, Theme.getColor(Theme.key_listSelector)))
+                    btn.setPadding(dp(14), dp(10), dp(14), dp(10))
                     btn.setClickable(True)
                     btn.setFocusable(True)
 
@@ -4192,7 +4193,7 @@ class MusicStats(BasePlugin):
                 # ==========================================================
                 card_ym = LinearLayout(act)
                 card_ym.setOrientation(LinearLayout.VERTICAL)
-                card_ym.setBackground(_round_bg(bg_card, 16))
+                card_ym.setBackground(_round_bg(bg_card, 22))
                 card_ym.setPadding(dp(16), dp(16), dp(16), dp(16))
                 root.addView(card_ym)
 
