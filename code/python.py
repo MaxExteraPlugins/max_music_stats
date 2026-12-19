@@ -10,7 +10,7 @@ import traceback
 import zlib
 import threading
 
-from java import jclass, dynamic_proxy
+from java import jclass, jint, dynamic_proxy
 from android.os import Bundle
 from org.telegram.messenger import ApplicationLoader, LocaleController, UserConfig, FileLoader, AndroidUtilities
 from org.telegram.ui.ActionBar import Theme
@@ -55,7 +55,7 @@ __description__ = (
     "activity charts for week, month, and year, records, and top songs of the day."
 )
 __author__ = "@itNotMax - @MaxExteraPlugins"
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 __icon__ = "MaxExteraPluginsStickers/33"
 __min_version__ = "12.10.6"
 __app_version__ = ">=12.10.6"
@@ -1342,8 +1342,20 @@ class MusicStats(BasePlugin):
     def on_plugin_load(self):
         self._author_helper = AuthorChannelHelper(self, icon_sticker=globals().get("__icon__", "MaxExteraPluginsStickers/1"))
         self._author_helper.on_load()
-        self.log("music_stats: plugin loaded")
-        self.dex.load()
+        self._unloaded = False
+        self._init_stop = threading.Event()
+        self.log("music_stats: plugin loaded (deferred init)")
+        threading.Thread(target=self._deferred_init, name="MS-init", daemon=True).start()
+
+    def _deferred_init(self):
+        if self._init_stop.is_set() or getattr(self, "_unloaded", False):
+            return
+        try:
+            self.dex.load()
+        except Exception as e:
+            self.log(f"DEX load error: {e}")
+        if self._init_stop.is_set() or getattr(self, "_unloaded", False):
+            return
         with self._synced_ids_lock:
             self._ym_synced_ids = self._load_synced_ids()
             self._synced_track_ids = self._ym_synced_ids
@@ -1383,7 +1395,7 @@ class MusicStats(BasePlugin):
                     ign = True
                     self.set_setting("ignore_accounts", True)
             self.dex.call("pySetIgnoreAccounts", bool(ign))
-            self.dex.call("pySetUiStyle", int(self.get_setting("ui_style", 0)))
+            self.dex.call("pySetUiStyle", jint(int(self.get_setting("ui_style", 0) or 0)))
             lang_val = int(self.get_setting("app_language", 0) or 0)
             L.app_language = lang_val
             try:
@@ -1392,17 +1404,20 @@ class MusicStats(BasePlugin):
                     ApplicationLoader.applicationContext.getSharedPreferences("music_stats_prefs", 0).edit().putInt("app_language", lang_val).apply()
             except Exception:
                 pass
-            self.dex.call("pySetLanguage", lang_val)
+            self.dex.call("pySetLanguage", jint(lang_val))
         except Exception as e:
             self.log(f"Sync settings error: {e}")
         try:
-            timer = threading.Timer(2.0, lambda: run_on_ui_thread(self._check_year_review_startup_popup))
+            timer = threading.Timer(4.0, lambda: run_on_ui_thread(self._check_year_review_startup_popup) if not getattr(self, "_unloaded", False) else None)
             timer.daemon = True
             timer.start()
         except Exception as e:
             self.log(f"Timer error: {e}")
 
     def on_plugin_unload(self):
+        self._unloaded = True
+        if hasattr(self, "_init_stop") and self._init_stop is not None:
+            self._init_stop.set()
         if hasattr(self, "_author_helper"):
             self._author_helper.on_unload()
         self.log("music_stats: plugin unloaded")
@@ -1660,7 +1675,7 @@ class MusicStats(BasePlugin):
     def _on_ui_style_change(self, val):
         try:
             style_idx = int(val) if val is not None else 0
-            self.dex.call("pySetUiStyle", style_idx)
+            self.dex.call("pySetUiStyle", jint(style_idx))
             self.set_setting("ui_style", style_idx)
         except Exception as e:
             self.log(f"UI style change error: {e}")
@@ -2492,7 +2507,7 @@ class MusicStats(BasePlugin):
 
         plugin = self
         def _bg():
-            for delay in (3.5, 12.0):
+            for delay in (12.0, 24.0):
                 time.sleep(delay)
                 try:
                     plugin._run_startup_ym_sync(token)
@@ -2842,7 +2857,7 @@ class MusicStats(BasePlugin):
         except Exception as ex:
             self.log(f"SharedPreferences language write error: {ex}")
         try:
-            self.dex.call("pySetLanguage", v)
+            self.dex.call("pySetLanguage", jint(v))
         except Exception as e:
             self.log(f"SetLanguage error: {e}")
 
@@ -3853,7 +3868,7 @@ class MusicStats(BasePlugin):
         plugin = self
         def _bg():
             try:
-                time.sleep(3.5)
+                time.sleep(16.0)
                 token = str(plugin.get_setting("spotify_token", "") or "").strip()
                 if not token:
                     token = plugin._silent_refresh_spotify()
@@ -5350,7 +5365,7 @@ class MusicStats(BasePlugin):
 
         plugin = self
         def _bg():
-            for delay in (4.5, 15.0):
+            for delay in (14.0, 28.0):
                 time.sleep(delay)
                 try:
                     plugin.log("YTM startup sync: checking history...")
