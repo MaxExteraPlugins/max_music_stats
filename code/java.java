@@ -131,6 +131,15 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 public class Main {
+    private static volatile java.lang.reflect.Method sUcGetCurrentUser;
+    private static Object getCurrentUserCompat(UserConfig uc) {
+        if (uc == null) return null;
+        try {
+            if (sUcGetCurrentUser == null) sUcGetCurrentUser = UserConfig.class.getMethod("getCurrentUser");
+            return sUcGetCurrentUser.invoke(uc);
+        } catch (Throwable ignored) {}
+        return null;
+    }
     public interface OnDropdownSelectedListener {
         void onSelected(int index);
     }
@@ -164,8 +173,8 @@ public class Main {
         }
     }
     public static final String TAG = "MaxMusicStats";
-    public static final String VERSION = "1.3.30";
-    public static final int VERSION_CODE = 56;
+    public static final String VERSION = "1.4.6";
+    public static final int VERSION_CODE = 59;
     private static final int MP = -1;
     private static final int WC = -2;
     private static final int SETTINGS_ENTRY_ID = 889200;
@@ -851,14 +860,16 @@ public static int uiStyle = 0; // 0 = Standard, 1 = Modern
         try {
             AccountInstance ai = AccountInstance.getInstance(UserConfig.selectedAccount);
             String caption = customCaption != null ? customCaption : (isRussian() ? "Подсчитано с Max Music Stats" : "Counted with Max Music Stats");
-            ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
+            ArrayList entities = new ArrayList();
             int linkIdx = caption.indexOf("Max Music Stats");
             if (linkIdx >= 0) {
-                TLRPC.TL_messageEntityTextUrl entity = new TLRPC.TL_messageEntityTextUrl();
-                entity.offset = linkIdx;
-                entity.length = "Max Music Stats".length();
-                entity.url = "https://t.me/MaxExteraPlugins/181";
-                entities.add(entity);
+                Object entity = newTlInstanceCompat("org.telegram.tlgen.TLGen_MessageEntity_messageEntityTextUrl", "org.telegram.tgnet.TLRPC$TL_messageEntityTextUrl");
+                if (entity != null) {
+                    setFieldCompat(entity, "offset", Integer.valueOf(linkIdx));
+                    setFieldCompat(entity, "length", Integer.valueOf("Max Music Stats".length()));
+                    setFieldCompat(entity, "url", "https://t.me/MaxExteraPlugins/181");
+                    entities.add(entity);
+                }
             }
 
             Method bestMethod = null;
@@ -5962,13 +5973,13 @@ public static StatsStore getInstance(long accountKey) {
         if (dId != 0L && mId != 0) {
             try {
                 int account = UserConfig.selectedAccount;
-                TLRPC.Message msg = MessagesStorage.getInstance(account).getMessage(dId, (long) mId);
+                Object msg = MessagesStorage.getInstance(account).getMessage(dId, (long) mId);
                 if (msg == null) {
                     msg = MessagesStorage.getInstance(account).getMessage((long) mId, dId);
                 }
                 if (msg != null) {
-                    MessageObject playMo = new MessageObject(account, msg, false, false);
-                    boolean ok = MediaController.getInstance().playMessage(playMo);
+                    MessageObject playMo = newMessageObjectCompat(account, msg, false, false);
+                    boolean ok = playMo != null && MediaController.getInstance().playMessage(playMo);
                     if (ok) {
                         return true;
                     }
@@ -6160,39 +6171,49 @@ public static StatsStore getInstance(long accountKey) {
                                 deleteActiveSavedMessage();
                             }
 
-                            TLRPC.TL_message msg = new TLRPC.TL_message();
-                            msg.id = -(int) ((System.currentTimeMillis() % 1000000L) + 1);
-                            msg.dialog_id = savedDialogId;
-                            msg.peer_id = new TLRPC.TL_peerUser();
-                            msg.peer_id.user_id = savedDialogId;
-                            msg.from_id = new TLRPC.TL_peerUser();
-                            msg.from_id.user_id = savedDialogId;
-                            msg.date = (int) (System.currentTimeMillis() / 1000L);
-                            msg.out = true;
-                            msg.message = "";
+                            Object msg = newTlInstanceCompat("org.telegram.tgnet.TLRPC$TL_message", "org.telegram.tlgen.TLGen_Message_message");
+                            if (msg == null) return;
+                            setFieldCompat(msg, "id", Integer.valueOf(-(int) ((System.currentTimeMillis() % 1000000L) + 1)));
+                            setFieldCompat(msg, "dialog_id", Long.valueOf(savedDialogId));
+                            Object peer = newTlInstanceCompat("org.telegram.tlgen.TLGen_Peer_peerUser", "org.telegram.tgnet.TLRPC$TL_peerUser");
+                            if (peer != null) setFieldCompat(peer, "user_id", Long.valueOf(savedDialogId));
+                            setFieldCompat(msg, "peer_id", peer);
+                            Object from = newTlInstanceCompat("org.telegram.tlgen.TLGen_Peer_peerUser", "org.telegram.tgnet.TLRPC$TL_peerUser");
+                            if (from != null) setFieldCompat(from, "user_id", Long.valueOf(savedDialogId));
+                            setFieldCompat(msg, "from_id", from);
+                            setFieldCompat(msg, "date", Integer.valueOf((int) (System.currentTimeMillis() / 1000L)));
+                            setFieldCompat(msg, "out", Boolean.TRUE);
+                            setFieldCompat(msg, "message", "");
 
-                            TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
-                            TLRPC.TL_document doc = new TLRPC.TL_document();
-                            doc.id = 0L;
-                            doc.mime_type = "audio/mpeg";
-                            doc.size = file.length();
-                            doc.dc_id = 1;
+                            Object media = newTlInstanceCompat("org.telegram.tgnet.TLRPC$TL_messageMediaDocument", "org.telegram.tlgen.TLGen_MessageMedia_messageMediaDocument");
+                            Object doc = newTlInstanceCompat("org.telegram.tgnet.TLRPC$TL_document", "org.telegram.tlgen.TLGen_Document_document");
+                            if (doc != null) {
+                                setFieldCompat(doc, "id", Long.valueOf(0L));
+                                setFieldCompat(doc, "mime_type", "audio/mpeg");
+                                setFieldCompat(doc, "size", Long.valueOf(file.length()));
+                                setFieldCompat(doc, "dc_id", Integer.valueOf(1));
+                                Object attrsObj = getFieldCompat(doc, "attributes");
+                                @SuppressWarnings({"rawtypes", "unchecked"})
+                                List attrs = attrsObj instanceof List ? (List) attrsObj : null;
+                                Object attr = newTlInstanceCompat("org.telegram.tgnet.TLRPC$TL_documentAttributeAudio", "org.telegram.tlgen.TLGen_DocumentAttribute_documentAttributeAudio");
+                                if (attr != null && attrs != null) {
+                                    setFieldCompat(attr, "title", !TextUtils.isEmpty(title) ? title : "Track");
+                                    setFieldCompat(attr, "performer", !TextUtils.isEmpty(artist) ? artist : "Artist");
+                                    setFieldCompat(attr, "duration", Integer.valueOf((int) Math.max(1, durationSec)));
+                                    attrs.add(attr);
+                                }
+                                Object fnAttr = newTlInstanceCompat("org.telegram.tgnet.TLRPC$TL_documentAttributeFilename", "org.telegram.tlgen.TLGen_DocumentAttribute_documentAttributeFilename");
+                                if (fnAttr != null && attrs != null) {
+                                    setFieldCompat(fnAttr, "file_name", file.getName());
+                                    attrs.add(fnAttr);
+                                }
+                            }
+                            if (media != null) setFieldCompat(media, "document", doc);
+                            setFieldCompat(msg, "media", media);
+                            setFieldCompat(msg, "attachPath", file.getAbsolutePath());
 
-                            TLRPC.TL_documentAttributeAudio attr = new TLRPC.TL_documentAttributeAudio();
-                            attr.title = !TextUtils.isEmpty(title) ? title : "Track";
-                            attr.performer = !TextUtils.isEmpty(artist) ? artist : "Artist";
-                            attr.duration = (int) Math.max(1, durationSec);
-                            doc.attributes.add(attr);
-
-                            TLRPC.TL_documentAttributeFilename fnAttr = new TLRPC.TL_documentAttributeFilename();
-                            fnAttr.file_name = file.getName();
-                            doc.attributes.add(fnAttr);
-
-                            media.document = doc;
-                            msg.media = media;
-                            msg.attachPath = file.getAbsolutePath();
-
-                            MessageObject mo = new MessageObject(account, msg, false, false);
+                            MessageObject mo = newMessageObjectCompat(account, msg, false, false);
+                            if (mo == null) return;
                             ArrayList<MessageObject> list = new ArrayList<MessageObject>();
                             list.add(mo);
 
@@ -10295,9 +10316,11 @@ public static StatsStore getInstance(long accountKey) {
         public static Bitmap getDefaultAvatar() {
             try {
                 int act = UserConfig.selectedAccount;
-                TLRPC.User u = UserConfig.getInstance(act).getCurrentUser();
-                if (u != null && u.photo != null && u.photo.photo_small != null) {
-                    File f = FileLoader.getInstance(act).getPathToAttach(u.photo.photo_small, true);
+                Object u = getCurrentUserCompat(UserConfig.getInstance(act));
+                Object photo = getFieldCompat(u, "photo");
+                Object photoSmall = getFieldCompat(photo, "photo_small");
+                if (photoSmall != null) {
+                    File f = getPathToAttachCompat(FileLoader.getInstance(act), photoSmall, true);
                     if (f != null && f.exists()) {
                         return BitmapFactory.decodeFile(f.getAbsolutePath());
                     }
@@ -10311,12 +10334,16 @@ public static StatsStore getInstance(long accountKey) {
         public static String getDefaultUsername() {
             try {
                 int act = UserConfig.selectedAccount;
-                TLRPC.User u = UserConfig.getInstance(act).getCurrentUser();
+                Object u = getCurrentUserCompat(UserConfig.getInstance(act));
                 if (u != null) {
-                    if (!TextUtils.isEmpty(u.username)) {
-                        return "@" + u.username;
+                    Object unObj = getFieldCompat(u, "username");
+                    String un = unObj instanceof String ? (String) unObj : null;
+                    if (!TextUtils.isEmpty(un)) {
+                        return "@" + un;
                     }
-                    return ContactsController.formatName(u.first_name, u.last_name);
+                    Object fnObj = getFieldCompat(u, "first_name");
+                    Object lnObj = getFieldCompat(u, "last_name");
+                    return ContactsController.formatName(fnObj instanceof String ? (String) fnObj : "", lnObj instanceof String ? (String) lnObj : "");
                 }
             } catch (Throwable t) {
                 FileLog.e(t);
@@ -12845,5 +12872,79 @@ public static StatsStore getInstance(long accountKey) {
                 FileLog.e(t);
             }
         }
+    }
+
+    private static Object newTlInstanceCompat(String primary, String fallback) {
+        for (String n : new String[]{primary, fallback}) {
+            if (n == null) continue;
+            try {
+                return Class.forName(n).getDeclaredConstructor().newInstance();
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    private static Object getFieldCompat(Object o, String name) {
+        if (o == null || name == null) return null;
+        Class<?> c = o.getClass();
+        while (c != null && c != Object.class) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException ignored) {
+                c = c.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static void setFieldCompat(Object o, String name, Object val) {
+        if (o == null || name == null) return;
+        Class<?> c = o.getClass();
+        while (c != null && c != Object.class) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(o, val);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                c = c.getSuperclass();
+            } catch (Throwable ignored) {
+                return;
+            }
+        }
+    }
+
+    private static MessageObject newMessageObjectCompat(int account, Object msg, boolean generateLayout, boolean checkMediaExists) {
+        if (msg == null) return null;
+        try {
+            for (java.lang.reflect.Constructor<?> c : MessageObject.class.getConstructors()) {
+                Class<?>[] pt = c.getParameterTypes();
+                if (pt.length == 4 && pt[0] == int.class && pt[1].isInstance(msg)
+                        && pt[2] == boolean.class && pt[3] == boolean.class) {
+                    return (MessageObject) c.newInstance(Integer.valueOf(account), msg, Boolean.valueOf(generateLayout), Boolean.valueOf(checkMediaExists));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static File getPathToAttachCompat(FileLoader fl, Object attach, boolean forceCache) {
+        if (fl == null || attach == null) return null;
+        try {
+            for (Method m : FileLoader.class.getMethods()) {
+                if ("getPathToAttach".equals(m.getName())) {
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 2 && pt[0].isInstance(attach) && pt[1] == boolean.class) {
+                        Object res = m.invoke(fl, attach, Boolean.valueOf(forceCache));
+                        if (res instanceof File) return (File) res;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 }
